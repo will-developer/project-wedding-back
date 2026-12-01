@@ -5,12 +5,13 @@ import java.util.UUID;
 
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryNotFoundException;
-import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryInUseException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryChangedException;
 import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.gift.GiftRepository;
 import br.com.wedding.api.gift.category.dto.GiftCategoryRequest;
 import br.com.wedding.api.gift.category.dto.GiftCategoryResponse;
+import br.com.wedding.api.gift.category.dto.GiftCategoryDeletionResponse;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,11 +51,20 @@ public class GiftCategoryService {
         return toResponse(category);
     }
 
+    @Transactional(readOnly = true)
+    public GiftCategoryDeletionResponse deletionPreview(UUID eventId, UUID categoryId) {
+        if (categories.findByIdAndEventId(categoryId, eventId).isEmpty()) throw new GiftCategoryNotFoundException();
+        return GiftCategoryDeletionResponse.builder()
+                .giftCount(gifts.countByCategoryIdAndEventId(categoryId, eventId)).build();
+    }
+
     @Transactional
-    public void delete(UUID eventId, UUID categoryId) {
+    public void delete(UUID eventId, UUID categoryId, long expectedGiftCount) {
         GiftCategory category = categories.findByIdAndEventId(categoryId, eventId)
                 .orElseThrow(GiftCategoryNotFoundException::new);
-        if (gifts.existsByCategoryIdAndEventId(categoryId, eventId)) throw new GiftCategoryInUseException();
+        long giftCount = gifts.countByCategoryIdAndEventId(categoryId, eventId);
+        if (giftCount != expectedGiftCount) throw new GiftCategoryChangedException();
+        if (gifts.deleteByCategoryAndEvent(categoryId, eventId) != expectedGiftCount) throw new GiftCategoryChangedException();
         categories.delete(category);
         categories.flush();
     }

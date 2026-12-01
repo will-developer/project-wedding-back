@@ -41,9 +41,9 @@ public final class ApplicationExceptions {
         }
     }
 
-    public static class GiftCategoryInUseException extends RuntimeException {
-        public GiftCategoryInUseException() {
-            super("Move the gifts to another category before deleting this category.");
+    public static class GiftCategoryChangedException extends RuntimeException {
+        public GiftCategoryChangedException() {
+            super("The gifts in this category changed. Review the gift count before confirming deletion again.");
         }
     }
 

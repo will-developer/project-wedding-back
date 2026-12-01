@@ -7,7 +7,7 @@ import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundE
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GuestNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryNotFoundException;
-import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryInUseException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryChangedException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.RsvpDeadlinePassedException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.ReceptionDetailsRequiredException;
 import org.hibernate.exception.ConstraintViolationException;
@@ -55,8 +55,8 @@ public class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
-    @ExceptionHandler(GiftCategoryInUseException.class)
-    public ProblemDetail giftCategoryInUse(GiftCategoryInUseException exception) {
+    @ExceptionHandler(GiftCategoryChangedException.class)
+    public ProblemDetail giftCategoryChanged(GiftCategoryChangedException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }
 

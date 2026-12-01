@@ -161,7 +161,7 @@ class GiftCategoryHttpTests {
                 .totalQuantity(1).availableQuantity(0).active(active).build());
         mvc.perform(delete(ROUTE + "/{categoryId}", event.getId(), category.getId()).with(csrf()))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("Move the gifts to another category before deleting this category."));
+                .andExpect(jsonPath("$.detail").value("The gifts in this category changed. Review the gift count before confirming deletion again."));
         assertThat(categories.existsById(category.getId())).isTrue();
         assertThat(gifts.findById(gift.getId())).get().extracting(item -> item.getCategory().getId())
                 .isEqualTo(category.getId());
@@ -198,5 +198,66 @@ class GiftCategoryHttpTests {
         mvc.perform(delete(ROUTE + "/{categoryId}", event.getId(), category.getId()).with(csrf()))
                 .andExpect(status().isForbidden());
         assertThat(categories.existsById(category.getId())).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void previewsAndDeletesConfirmedGiftsOnlyInTheRequestedCategory() throws Exception {
+        GiftCategory category = categories.saveAndFlush(new GiftCategory(UUID.randomUUID(), event, "Kitchen", 0));
+        GiftCategory other = categories.saveAndFlush(new GiftCategory(UUID.randomUUID(), event, "Table", 1));
+        Gift first = gift(category, true);
+        Gift second = gift(category, false);
+        Gift retained = gift(other, true);
+        mvc.perform(get(ROUTE + "/{categoryId}/deletion-preview", event.getId(), category.getId()))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.giftCount").value(2));
+        mvc.perform(delete(ROUTE + "/{categoryId}", event.getId(), category.getId()).with(csrf())
+                        .param("expectedGiftCount", "2"))
+                .andExpect(status().isNoContent());
+        assertThat(categories.existsById(category.getId())).isFalse();
+        assertThat(gifts.existsById(first.getId())).isFalse();
+        assertThat(gifts.existsById(second.getId())).isFalse();
+        assertThat(gifts.existsById(retained.getId())).isTrue();
+        assertThat(categories.existsById(other.getId())).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void requiresNewConfirmationWhenGiftCountChanges() throws Exception {
+        GiftCategory category = categories.saveAndFlush(new GiftCategory(UUID.randomUUID(), event, "Kitchen", 0));
+        gift(category, true);
+        gift(category, false);
+        mvc.perform(delete(ROUTE + "/{categoryId}", event.getId(), category.getId()).with(csrf())
+                        .param("expectedGiftCount", "1"))
+                .andExpect(status().isConflict());
+        assertThat(gifts.countByCategoryIdAndEventId(category.getId(), event.getId())).isEqualTo(2);
+        assertThat(categories.existsById(category.getId())).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void previewValidatesEventAndHandlesEmptyCategory() throws Exception {
+        GiftCategory category = categories.saveAndFlush(new GiftCategory(UUID.randomUUID(), event, "Kitchen", 0));
+        mvc.perform(get(ROUTE + "/{categoryId}/deletion-preview", event.getId(), category.getId()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.giftCount").value(0));
+        mvc.perform(get(ROUTE + "/{categoryId}/deletion-preview", UUID.randomUUID(), category.getId()))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete(ROUTE + "/{categoryId}", event.getId(), category.getId()).with(csrf())
+                        .param("expectedGiftCount", "-1"))
+                .andExpect(status().isBadRequest());
+        assertThat(categories.existsById(category.getId())).isTrue();
+    }
+
+    @Test
+    @WithMockUser(roles = "GUEST")
+    void guestCannotPreviewDeletion() throws Exception {
+        mvc.perform(get(ROUTE + "/{categoryId}/deletion-preview", event.getId(), UUID.randomUUID()))
+                .andExpect(status().isForbidden());
+    }
+
+    private Gift gift(GiftCategory category, boolean active) {
+        return gifts.saveAndFlush(Gift.builder().id(UUID.randomUUID()).event(event).category(category)
+                .name("Test gift").price(new BigDecimal("90.00"))
+                .totalQuantity(1).availableQuantity(1).active(active).build());
     }
 }

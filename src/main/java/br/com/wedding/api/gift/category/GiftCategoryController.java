@@ -5,6 +5,8 @@ import java.util.UUID;
 
 import br.com.wedding.api.gift.category.dto.GiftCategoryRequest;
 import br.com.wedding.api.gift.category.dto.GiftCategoryResponse;
+import br.com.wedding.api.gift.category.dto.GiftCategoryDeletionResponse;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -37,9 +40,15 @@ public class GiftCategoryController {
     }
 
     @DeleteMapping("/{categoryId}")
-    public ResponseEntity<Void> delete(@PathVariable UUID eventId, @PathVariable UUID categoryId) {
-        categories.delete(eventId, categoryId);
+    public ResponseEntity<Void> delete(@PathVariable UUID eventId, @PathVariable UUID categoryId,
+            @RequestParam(defaultValue = "0") @Min(0) long expectedGiftCount) {
+        categories.delete(eventId, categoryId, expectedGiftCount);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{categoryId}/deletion-preview")
+    public ResponseEntity<GiftCategoryDeletionResponse> deletionPreview(@PathVariable UUID eventId, @PathVariable UUID categoryId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(categories.deletionPreview(eventId, categoryId));
     }
 
     @PutMapping("/{categoryId}")

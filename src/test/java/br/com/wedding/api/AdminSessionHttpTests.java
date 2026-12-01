@@ -9,6 +9,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+import br.com.wedding.api.event.Event;
+import br.com.wedding.api.event.EventRepository;
+import br.com.wedding.api.gift.category.GiftCategory;
+import br.com.wedding.api.gift.category.GiftCategoryRepository;
 
 import br.com.wedding.api.admin.AdminAccount;
 import br.com.wedding.api.admin.AdminAccountRepository;
@@ -44,6 +51,9 @@ class AdminSessionHttpTests {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired private EventRepository events;
+    @Autowired private GiftCategoryRepository categories;
 
     private String cookie;
 
@@ -121,6 +131,26 @@ class AdminSessionHttpTests {
         assertThat(login("will", PASSWORD, csrf()).statusCode()).isEqualTo(204);
         jdbc.update("UPDATE spring_session SET last_access_time = 0, expiry_time = 0");
         assertThat(send("GET", "/api/auth/me", null, null).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void adminCanPreviewAndDeleteCategoryWithRealSessionAndFreshCsrf() throws Exception {
+        Event event = events.saveAndFlush(Event.builder().id(UUID.randomUUID()).title("Test wedding")
+                .eventDate(Instant.parse("2027-11-20T18:00:00Z"))
+                .ceremonyLocation("Venue").ceremonyMapsUrl("https://www.google.com/maps")
+                .rsvpDeadline(LocalDate.of(2027, 10, 23)).createdAt(Instant.now()).build());
+        GiftCategory category = categories.saveAndFlush(new GiftCategory(UUID.randomUUID(), event, "Kitchen", 0));
+        try {
+            assertThat(login("will", PASSWORD, csrf()).statusCode()).isEqualTo(204);
+            String route = "/api/admin/events/" + event.getId() + "/gift-categories/" + category.getId();
+            assertThat(send("GET", route + "/deletion-preview", null, null).statusCode()).isEqualTo(200);
+            assertThat(send("DELETE", route, null, null).statusCode()).isEqualTo(403);
+            assertThat(send("DELETE", route, null, csrf()).statusCode()).isEqualTo(204);
+            assertThat(categories.existsById(category.getId())).isFalse();
+        } finally {
+            categories.deleteAll();
+            events.deleteAll();
+        }
     }
 
     private String csrf() throws Exception {

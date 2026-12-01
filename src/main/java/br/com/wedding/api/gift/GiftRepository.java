@@ -6,6 +6,8 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 
 public interface GiftRepository extends JpaRepository<Gift, UUID> {
 
@@ -17,5 +19,9 @@ public interface GiftRepository extends JpaRepository<Gift, UUID> {
 
     Optional<Gift> findByIdAndEventId(UUID id, UUID eventId);
 
-    boolean existsByCategoryIdAndEventId(UUID categoryId, UUID eventId);
+    long countByCategoryIdAndEventId(UUID categoryId, UUID eventId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from Gift g where g.category.id = :categoryId and g.event.id = :eventId")
+    int deleteByCategoryAndEvent(UUID categoryId, UUID eventId);
 }
