@@ -3,6 +3,7 @@ package br.com.wedding.api.gift.dto;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+import br.com.wedding.api.gift.category.dto.GiftCategoryResponse;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -11,6 +12,8 @@ import lombok.Getter;
 public class GuestGiftResponse {
 
     private final UUID id;
+
+    private final GiftCategoryResponse category;
 
     private final String name;
 
