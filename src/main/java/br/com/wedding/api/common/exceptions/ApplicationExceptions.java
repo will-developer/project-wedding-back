@@ -35,6 +35,12 @@ public final class ApplicationExceptions {
         }
     }
 
+    public static class GiftCategoryNotFoundException extends RuntimeException {
+        public GiftCategoryNotFoundException() {
+            super("The gift category was not found in this event.");
+        }
+    }
+
     public static class RsvpDeadlinePassedException extends RuntimeException {
 
         public RsvpDeadlinePassedException() {

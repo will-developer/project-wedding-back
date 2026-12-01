@@ -6,6 +6,7 @@ import java.util.Map;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GuestNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.RsvpDeadlinePassedException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.ReceptionDetailsRequiredException;
 import org.hibernate.exception.ConstraintViolationException;
@@ -48,6 +49,11 @@ public class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
+    @ExceptionHandler(GiftCategoryNotFoundException.class)
+    public ProblemDetail giftCategoryNotFound(GiftCategoryNotFoundException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
     @ExceptionHandler(RsvpDeadlinePassedException.class)
     public ProblemDetail rsvpDeadlinePassed(RsvpDeadlinePassedException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
@@ -57,6 +63,11 @@ public class ApiExceptionHandler {
     public ProblemDetail persistenceConflict(DataIntegrityViolationException exception) {
         Throwable cause = exception;
         while (cause != null) {
+            if (cause instanceof ConstraintViolationException violation
+                    && "gift_category_event_name_unique".equals(violation.getConstraintName())) {
+                return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                        "A gift category with this name already exists in this event.");
+            }
             if (cause instanceof ConstraintViolationException violation
                     && "event_singleton".equals(violation.getConstraintName())) {
                 return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
