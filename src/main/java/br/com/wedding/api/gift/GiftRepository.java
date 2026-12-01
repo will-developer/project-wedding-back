@@ -16,4 +16,6 @@ public interface GiftRepository extends JpaRepository<Gift, UUID> {
     List<Gift> findAllByEventIdAndActiveTrueOrderByNameAscIdAsc(UUID eventId);
 
     Optional<Gift> findByIdAndEventId(UUID id, UUID eventId);
+
+    boolean existsByCategoryIdAndEventId(UUID categoryId, UUID eventId);
 }

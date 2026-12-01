@@ -7,6 +7,7 @@ import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundE
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GuestNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryNotFoundException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryInUseException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.RsvpDeadlinePassedException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.ReceptionDetailsRequiredException;
 import org.hibernate.exception.ConstraintViolationException;
@@ -54,6 +55,11 @@ public class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
+    @ExceptionHandler(GiftCategoryInUseException.class)
+    public ProblemDetail giftCategoryInUse(GiftCategoryInUseException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
     @ExceptionHandler(RsvpDeadlinePassedException.class)
     public ProblemDetail rsvpDeadlinePassed(RsvpDeadlinePassedException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
@@ -63,6 +69,11 @@ public class ApiExceptionHandler {
     public ProblemDetail persistenceConflict(DataIntegrityViolationException exception) {
         Throwable cause = exception;
         while (cause != null) {
+            if (cause instanceof ConstraintViolationException violation
+                    && "gift_category_event_fk".equals(violation.getConstraintName())) {
+                return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                        "The gift category changed or is still in use. Refresh the categories before trying again.");
+            }
             if (cause instanceof ConstraintViolationException violation
                     && "gift_category_event_name_unique".equals(violation.getConstraintName())) {
                 return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,

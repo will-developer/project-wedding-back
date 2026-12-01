@@ -41,6 +41,12 @@ public final class ApplicationExceptions {
         }
     }
 
+    public static class GiftCategoryInUseException extends RuntimeException {
+        public GiftCategoryInUseException() {
+            super("Move the gifts to another category before deleting this category.");
+        }
+    }
+
     public static class RsvpDeadlinePassedException extends RuntimeException {
 
         public RsvpDeadlinePassedException() {
