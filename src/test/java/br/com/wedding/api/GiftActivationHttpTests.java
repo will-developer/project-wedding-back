@@ -18,6 +18,8 @@ import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.gift.Gift;
 import br.com.wedding.api.gift.GiftRepository;
+import br.com.wedding.api.gift.category.GiftCategory;
+import br.com.wedding.api.gift.category.GiftCategoryRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,11 +48,18 @@ class GiftActivationHttpTests {
     @Autowired
     private GiftRepository gifts;
     @Autowired
+    private GiftCategoryRepository categories;
+
+    private GiftCategory category;
+
+    @Autowired
     private AdminAccountRepository accounts;
+
     @Autowired
     private EntityManager entityManager;
 
     private Event event;
+
     private Gift gift;
 
     @BeforeEach
@@ -60,6 +69,8 @@ class GiftActivationHttpTests {
                 .eventDate(Instant.parse("2027-11-20T18:00:00Z"))
                 .ceremonyLocation("Venue").ceremonyMapsUrl("https://www.google.com/maps")
                 .rsvpDeadline(LocalDate.of(2027, 10, 23)).createdAt(Instant.now()).build());
+        category = categories.saveAndFlush(new GiftCategory(
+                UUID.fromString("10000000-0000-0000-0000-000000000001"), event, "Kitchen", 0));
         gift = saveGift(2);
     }
 
@@ -160,7 +171,7 @@ class GiftActivationHttpTests {
     }
 
     private Gift saveGift(int available) {
-        return gifts.saveAndFlush(Gift.builder().id(UUID.randomUUID()).event(event).name("Coffee machine")
+        return gifts.saveAndFlush(Gift.builder().id(UUID.randomUUID()).event(event).category(category).name("Coffee machine")
                 .description("For our home").imageUrl("https://example.com/gift.jpg")
                 .price(new BigDecimal("349.90")).totalQuantity(5).availableQuantity(available).active(false).build());
     }

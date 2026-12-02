@@ -1,6 +1,7 @@
 package br.com.wedding.api.gift.dto;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -15,6 +16,9 @@ import org.hibernate.validator.constraints.URL;
 @Getter
 @Setter
 public class CreateGiftRequest {
+
+    @NotNull
+    private UUID categoryId;
 
     @NotBlank
     @Size(max = 160)

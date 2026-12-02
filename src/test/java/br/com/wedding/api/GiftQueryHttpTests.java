@@ -17,6 +17,8 @@ import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.gift.Gift;
 import br.com.wedding.api.gift.GiftRepository;
+import br.com.wedding.api.gift.category.GiftCategory;
+import br.com.wedding.api.gift.category.GiftCategoryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +44,10 @@ class GiftQueryHttpTests {
     @Autowired
     private GiftRepository gifts;
     @Autowired
+    private GiftCategoryRepository categories;
+
+    private GiftCategory category;
+    @Autowired
     private AdminAccountRepository accounts;
 
     private Event event;
@@ -53,6 +59,8 @@ class GiftQueryHttpTests {
                 .eventDate(Instant.parse("2027-11-20T18:00:00Z"))
                 .ceremonyLocation("Venue").ceremonyMapsUrl("https://www.google.com/maps")
                 .rsvpDeadline(LocalDate.of(2027, 10, 23)).createdAt(Instant.now()).build());
+        category = categories.saveAndFlush(new GiftCategory(
+                UUID.fromString("10000000-0000-0000-0000-000000000001"), event, "Kitchen", 0));
     }
 
     @Test
@@ -113,7 +121,7 @@ class GiftQueryHttpTests {
     }
 
     private void saveGift(UUID id, String name, int available, boolean active) {
-        gifts.saveAndFlush(Gift.builder().id(id).event(event).name(name).description("For our home")
+        gifts.saveAndFlush(Gift.builder().id(id).event(event).category(category).name(name).description("For our home")
                 .imageUrl("https://example.com/gift.jpg").price(new BigDecimal("12.50"))
                 .totalQuantity(2).availableQuantity(available).active(active).build());
     }

@@ -18,6 +18,8 @@ import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.gift.Gift;
 import br.com.wedding.api.gift.GiftRepository;
+import br.com.wedding.api.gift.category.GiftCategory;
+import br.com.wedding.api.gift.category.GiftCategoryRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +46,7 @@ class GiftUpdateHttpTests {
     private static final String ROUTE = "/api/admin/events/{eventId}/gifts/{giftId}";
     private static final String REQUEST = """
             {
+              "categoryId": "10000000-0000-0000-0000-000000000001",
               "name": "  Updated gift  ",
               "description": "Updated description",
               "imageUrl": "https://example.com/new-image.jpg",
@@ -59,6 +62,10 @@ class GiftUpdateHttpTests {
     @Autowired
     private GiftRepository gifts;
     @Autowired
+    private GiftCategoryRepository categories;
+
+    private GiftCategory category;
+    @Autowired
     private AdminAccountRepository accounts;
     @Autowired
     private EntityManager entityManager;
@@ -73,6 +80,8 @@ class GiftUpdateHttpTests {
                 .eventDate(Instant.parse("2027-11-20T18:00:00Z"))
                 .ceremonyLocation("Venue").ceremonyMapsUrl("https://www.google.com/maps")
                 .rsvpDeadline(LocalDate.of(2027, 10, 23)).createdAt(Instant.now()).build());
+        category = categories.saveAndFlush(new GiftCategory(
+                UUID.fromString("10000000-0000-0000-0000-000000000001"), event, "Kitchen", 0));
         gift = saveGift(false, 1);
     }
 
@@ -215,7 +224,7 @@ class GiftUpdateHttpTests {
     }
 
     private Gift saveGift(boolean active, int available) {
-        return gifts.saveAndFlush(Gift.builder().id(UUID.randomUUID()).event(event).name("Original gift")
+        return gifts.saveAndFlush(Gift.builder().id(UUID.randomUUID()).event(event).category(category).name("Original gift")
                 .description("Original description").imageUrl("https://example.com/old-image.jpg")
                 .price(new BigDecimal("349.90")).totalQuantity(3).availableQuantity(available).active(active).build());
     }
@@ -224,5 +233,22 @@ class GiftUpdateHttpTests {
         assertThat(gift.getName()).isEqualTo("Original gift");
         assertThat(gift.getPrice()).isEqualByComparingTo("349.90");
         assertThat(gifts.count()).isEqualTo(1);
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void changesCategoryWithoutChangingStockOrActivation() throws Exception {
+        GiftCategory other = categories.saveAndFlush(new GiftCategory(UUID.randomUUID(), event, "Table", 1));
+        ObjectNode payload = (ObjectNode) json.readTree(REQUEST);
+        payload.put("categoryId", other.getId().toString());
+        mvc.perform(put(ROUTE, event.getId(), gift.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(payload)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.category.id").value(other.getId().toString()))
+                .andExpect(jsonPath("$.category.name").value("Table"))
+                .andExpect(jsonPath("$.availableQuantity").value(gift.getAvailableQuantity()))
+                .andExpect(jsonPath("$.active").value(gift.isActive()));
+        entityManager.clear();
+        assertThat(gifts.findById(gift.getId()).orElseThrow().getCategory().getId()).isEqualTo(other.getId());
     }
 }

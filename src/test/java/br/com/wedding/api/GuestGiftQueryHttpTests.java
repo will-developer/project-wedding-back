@@ -22,6 +22,8 @@ import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.gift.Gift;
 import br.com.wedding.api.gift.GiftRepository;
+import br.com.wedding.api.gift.category.GiftCategory;
+import br.com.wedding.api.gift.category.GiftCategoryRepository;
 import br.com.wedding.api.guest.InviteGroup;
 import br.com.wedding.api.guest.InviteGroupRepository;
 import br.com.wedding.api.guest.access.GuestIdentity;
@@ -56,6 +58,10 @@ class GuestGiftQueryHttpTests {
     @Autowired
     private GiftRepository gifts;
     @Autowired
+    private GiftCategoryRepository categories;
+
+    private GiftCategory category;
+    @Autowired
     private AdminAccountRepository accounts;
 
     private Event event;
@@ -68,6 +74,8 @@ class GuestGiftQueryHttpTests {
                 .eventDate(Instant.parse("2027-11-20T18:00:00Z"))
                 .ceremonyLocation("Venue").ceremonyMapsUrl("https://www.google.com/maps")
                 .rsvpDeadline(LocalDate.of(2027, 10, 23)).createdAt(Instant.now()).build());
+        category = categories.saveAndFlush(new GiftCategory(
+                UUID.fromString("10000000-0000-0000-0000-000000000001"), event, "Kitchen", 0));
         group = groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
                 .groupName("Family").inviteCode("A1B2C3").createdAt(Instant.now()).build());
         guest = identity(group.getId(), event.getId());
@@ -94,6 +102,9 @@ class GuestGiftQueryHttpTests {
                 .andExpect(jsonPath("$[0].availableQuantity").value(3))
                 .andExpect(jsonPath("$[0].totalQuantity").doesNotExist())
                 .andExpect(jsonPath("$[0].active").doesNotExist())
+                .andExpect(jsonPath("$[0].category.id").value(category.getId().toString()))
+                .andExpect(jsonPath("$[0].category.name").value("Kitchen"))
+                .andExpect(jsonPath("$[0].category.displayOrder").value(0))
                 .andExpect(jsonPath("$[0].eventId").doesNotExist())
                 .andExpect(jsonPath("$[1].id").value(secondId.toString()))
                 .andExpect(jsonPath("$[1].availableQuantity").value(0))
@@ -169,7 +180,7 @@ class GuestGiftQueryHttpTests {
     }
 
     private Gift saveGift(UUID id, String name, int available, boolean active) {
-        return gifts.saveAndFlush(Gift.builder().id(id).event(event).name(name).description("For our home")
+        return gifts.saveAndFlush(Gift.builder().id(id).event(event).category(category).name(name).description("For our home")
                 .price(new BigDecimal("349.90")).totalQuantity(5).availableQuantity(available).active(active).build());
     }
 }
