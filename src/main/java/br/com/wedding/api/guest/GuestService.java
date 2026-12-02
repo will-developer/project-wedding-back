@@ -62,6 +62,17 @@ public class GuestService {
             throw new RsvpDeadlinePassedException();
         }
 
+        return saveResponse(guest, attending, now);
+    }
+
+    @Transactional
+    public GuestResponse respondAsAdmin(@NotNull UUID eventId, @NotNull UUID guestId, boolean attending) {
+        Guest guest = guests.findByIdAndGroupEventId(guestId, eventId)
+                .orElseThrow(GuestNotFoundException::new);
+        return saveResponse(guest, attending, clock.instant());
+    }
+
+    private GuestResponse saveResponse(Guest guest, boolean attending, Instant now) {
         RsvpStatus status = attending ? RsvpStatus.CONFIRMED : RsvpStatus.DECLINED;
         if (guest.getRsvpStatus() != status) {
             guest.setRsvpStatus(status);
