@@ -10,6 +10,8 @@ public interface GuestRepository extends JpaRepository<Guest, UUID> {
 
     Optional<Guest> findByIdAndGroupIdAndGroupEventId(UUID id, UUID groupId, UUID eventId);
 
+    Optional<Guest> findByIdAndGroupEventId(UUID id, UUID eventId);
+
     List<Guest> findAllByGroupEventIdOrderByNameAscIdAsc(UUID eventId);
 
     List<Guest> findAllByGroupIdOrderByNameAscIdAsc(UUID groupId);
