@@ -7,8 +7,12 @@ import java.util.List;
 
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryNotFoundException;
 import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
+import br.com.wedding.api.gift.category.GiftCategoryRepository;
+import br.com.wedding.api.gift.category.GiftCategory;
+import br.com.wedding.api.gift.category.dto.GiftCategoryResponse;
 import br.com.wedding.api.gift.dto.CreateGiftRequest;
 import br.com.wedding.api.gift.dto.GiftResponse;
 import br.com.wedding.api.gift.dto.GuestGiftResponse;
@@ -27,6 +31,7 @@ public class GiftService {
     private final GiftRepository gifts;
     private final EventRepository events;
     private final InviteGroupRepository groups;
+    private final GiftCategoryRepository categories;
 
     @Transactional(readOnly = true)
     public List<GuestGiftResponse> listForGuest(GuestIdentity identity) {
@@ -36,6 +41,7 @@ public class GiftService {
         return gifts.findAllByEventIdAndActiveTrueOrderByNameAscIdAsc(identity.getEventId()).stream()
                 .map(gift -> GuestGiftResponse.builder()
                         .id(gift.getId())
+                        .category(toCategoryResponse(gift.getCategory()))
                         .name(gift.getName())
                         .description(gift.getDescription())
                         .imageUrl(gift.getImageUrl())
@@ -61,6 +67,8 @@ public class GiftService {
         Gift gift = Gift.builder()
                 .id(UUID.randomUUID())
                 .event(event)
+                .category(categories.findByIdAndEventId(request.getCategoryId(), eventId)
+                        .orElseThrow(GiftCategoryNotFoundException::new))
                 .name(request.getName().strip())
                 .description(request.getDescription())
                 .imageUrl(hasText(request.getImageUrl()) ? request.getImageUrl() : null)
@@ -76,6 +84,8 @@ public class GiftService {
     @Transactional
     public GiftResponse update(UUID eventId, UUID giftId, UpdateGiftRequest request) {
         Gift gift = gifts.findByIdAndEventId(giftId, eventId).orElseThrow(GiftNotFoundException::new);
+        gift.setCategory(categories.findByIdAndEventId(request.getCategoryId(), eventId)
+                .orElseThrow(GiftCategoryNotFoundException::new));
         gift.setName(request.getName().strip());
         gift.setDescription(request.getDescription());
         gift.setImageUrl(hasText(request.getImageUrl()) ? request.getImageUrl() : null);
@@ -96,6 +106,7 @@ public class GiftService {
         return GiftResponse.builder()
                 .id(gift.getId())
                 .eventId(gift.getEvent().getId())
+                .category(toCategoryResponse(gift.getCategory()))
                 .name(gift.getName())
                 .description(gift.getDescription())
                 .imageUrl(gift.getImageUrl())
@@ -103,6 +114,14 @@ public class GiftService {
                 .totalQuantity(gift.getTotalQuantity())
                 .availableQuantity(gift.getAvailableQuantity())
                 .active(gift.isActive())
+                .build();
+    }
+
+    private GiftCategoryResponse toCategoryResponse(GiftCategory category) {
+        return GiftCategoryResponse.builder()
+                .id(category.getId())
+                .name(category.getName())
+                .displayOrder(category.getDisplayOrder())
                 .build();
     }
 }

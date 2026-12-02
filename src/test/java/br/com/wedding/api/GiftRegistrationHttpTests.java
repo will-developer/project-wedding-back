@@ -17,6 +17,8 @@ import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.gift.Gift;
 import br.com.wedding.api.gift.GiftRepository;
+import br.com.wedding.api.gift.category.GiftCategory;
+import br.com.wedding.api.gift.category.GiftCategoryRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,7 @@ class GiftRegistrationHttpTests {
     private static final String ROUTE = "/api/admin/events/{eventId}/gifts";
     private static final String REQUEST = """
             {
+              "categoryId": "10000000-0000-0000-0000-000000000001",
               "name": "  Coffee machine  ",
               "description": "A gift for our home",
               "imageUrl": "https://example.com/coffee-machine.jpg",
@@ -59,6 +62,10 @@ class GiftRegistrationHttpTests {
     @Autowired
     private GiftRepository gifts;
     @Autowired
+    private GiftCategoryRepository categories;
+
+    private GiftCategory category;
+    @Autowired
     private AdminAccountRepository accounts;
     @Autowired
     private EntityManager entityManager;
@@ -72,6 +79,20 @@ class GiftRegistrationHttpTests {
                 .eventDate(Instant.parse("2027-11-20T18:00:00Z"))
                 .ceremonyLocation("Venue").ceremonyMapsUrl("https://www.google.com/maps")
                 .rsvpDeadline(LocalDate.of(2027, 10, 23)).createdAt(Instant.now()).build()).getId();
+        category = categories.saveAndFlush(new GiftCategory(
+                UUID.fromString("10000000-0000-0000-0000-000000000001"), events.getReferenceById(eventId), "Kitchen", 0));
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void rejectsCategoryOutsideTheEvent() throws Exception {
+        ObjectNode payload = (ObjectNode) json.readTree(REQUEST);
+        payload.put("categoryId", UUID.randomUUID().toString());
+        mvc.perform(post(ROUTE, eventId).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(payload)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("The gift category was not found in this event."));
+        assertThat(gifts.count()).isZero();
     }
 
     @Test
@@ -81,6 +102,8 @@ class GiftRegistrationHttpTests {
                         .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.eventId").value(eventId.toString()))
+                .andExpect(jsonPath("$.category.id").value(category.getId().toString()))
+                .andExpect(jsonPath("$.category.name").value("Kitchen"))
                 .andExpect(jsonPath("$.name").value("Coffee machine"))
                 .andExpect(jsonPath("$.price").value(349.9))
                 .andExpect(jsonPath("$.totalQuantity").value(2))
@@ -114,7 +137,7 @@ class GiftRegistrationHttpTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"name", "price", "totalQuantity"})
+    @ValueSource(strings = {"categoryId", "name", "price", "totalQuantity"})
     @WithMockUser(username = "will", roles = "ADMIN")
     void requiresMandatoryFields(String field) throws Exception {
         ObjectNode payload = (ObjectNode) json.readTree(REQUEST);

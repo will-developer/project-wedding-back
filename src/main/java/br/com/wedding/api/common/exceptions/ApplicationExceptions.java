@@ -35,6 +35,18 @@ public final class ApplicationExceptions {
         }
     }
 
+    public static class GiftCategoryNotFoundException extends RuntimeException {
+        public GiftCategoryNotFoundException() {
+            super("The gift category was not found in this event.");
+        }
+    }
+
+    public static class GiftCategoryChangedException extends RuntimeException {
+        public GiftCategoryChangedException() {
+            super("The gifts in this category changed. Review the gift count before confirming deletion again.");
+        }
+    }
+
     public static class RsvpDeadlinePassedException extends RuntimeException {
 
         public RsvpDeadlinePassedException() {

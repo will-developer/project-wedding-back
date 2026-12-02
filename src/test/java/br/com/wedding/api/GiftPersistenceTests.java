@@ -12,6 +12,8 @@ import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.gift.Gift;
 import br.com.wedding.api.gift.GiftRepository;
+import br.com.wedding.api.gift.category.GiftCategory;
+import br.com.wedding.api.gift.category.GiftCategoryRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,10 @@ class GiftPersistenceTests {
     @Autowired
     private GiftRepository gifts;
     @Autowired
+    private GiftCategoryRepository categories;
+
+    private GiftCategory category;
+    @Autowired
     private EventRepository events;
     @Autowired
     private EntityManager entityManager;
@@ -43,11 +49,13 @@ class GiftPersistenceTests {
                 .eventDate(Instant.parse("2027-11-20T18:00:00Z"))
                 .ceremonyLocation("Venue").ceremonyMapsUrl("https://www.google.com/maps")
                 .rsvpDeadline(LocalDate.of(2027, 10, 23)).createdAt(Instant.now()).build());
+        category = categories.saveAndFlush(new GiftCategory(
+                UUID.fromString("10000000-0000-0000-0000-000000000001"), event, "Kitchen", 0));
     }
 
     @Test
     void persistsGiftWithExactDecimalPriceAndEventReference() {
-        Gift gift = gifts.saveAndFlush(Gift.builder().id(UUID.randomUUID()).event(event)
+        Gift gift = gifts.saveAndFlush(Gift.builder().id(UUID.randomUUID()).event(event).category(category)
                 .name("Coffee machine").description("A gift for our home")
                 .imageUrl("https://example.com/coffee-machine.jpg")
                 .price(new BigDecimal("349.90")).totalQuantity(2).availableQuantity(2).active(true).build());
@@ -94,7 +102,22 @@ class GiftPersistenceTests {
     }
 
     private Gift gift(String price, int total, int available, boolean active) {
-        return Gift.builder().id(UUID.randomUUID()).event(event).name("Test gift")
+        return Gift.builder().id(UUID.randomUUID()).event(event).category(category).name("Test gift")
                 .price(new BigDecimal(price)).totalQuantity(total).availableQuantity(available).active(active).build();
+    }
+
+    @Test
+    void databaseRejectsCategoryFromAnotherEvent() {
+        // The installation is single-event; drop that index only in this rolled-back test transaction.
+        entityManager.createNativeQuery("DROP INDEX event_singleton").executeUpdate();
+        Event other = events.saveAndFlush(Event.builder().id(UUID.randomUUID()).title("Other wedding")
+                .eventDate(Instant.parse("2027-12-20T18:00:00Z"))
+                .ceremonyLocation("Other venue").ceremonyMapsUrl("https://www.google.com/maps")
+                .rsvpDeadline(LocalDate.of(2027, 11, 23)).createdAt(Instant.now()).build());
+        GiftCategory otherCategory = categories.saveAndFlush(new GiftCategory(UUID.randomUUID(), other, "Other", 0));
+        Gift invalid = gift("10.00", 1, 1, true);
+        invalid.setCategory(otherCategory);
+        assertThatThrownBy(() -> gifts.saveAndFlush(invalid))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }
