@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import br.com.wedding.api.payment.GiftPaymentMethod;
@@ -12,13 +13,23 @@ import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoCheckoutConfig;
 import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderItemRequest;
 import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.JsonNode;
 
+@Slf4j
 @RequiredArgsConstructor
 public class MercadoPagoCheckoutClient {
+
+    private static final Set<String> LOGGABLE_ERROR_CODES = Set.of(
+            "unauthorized", "forbidden", "bad_request", "invalid_access_token", "required_properties",
+            "order_items_total_amount_mismatch", "invalid_total_amount", "maximum_items", "unsupported_properties",
+            "minimum_properties", "idempotency_validation_failed", "property_value", "property_type",
+            "json_syntax_error", "idempotency_key_already_used", "resource_locked", "internal_error",
+            "invalid_idempotency_key_length", "empty_required_header", "invalid_installments");
 
     private final RestClient client;
     private final String accessToken;
@@ -63,17 +74,45 @@ public class MercadoPagoCheckoutClient {
                     .retrieve()
                     .body(MercadoPagoOrderResponse.class);
         } catch (RestClientResponseException exception) {
+            log.warn("Mercado Pago checkout rejected: attempt={}, method={}, httpStatus={}, code={}",
+                    attemptId, method, exception.getStatusCode().value(), safeErrorCode(exception));
             throw new MercadoPagoCheckoutException(
                     "Mercado Pago order request failed with HTTP " + exception.getStatusCode().value() + ".");
         } catch (RestClientException exception) {
+            Throwable cause = exception.getMostSpecificCause();
+            log.warn("Mercado Pago checkout request failed: attempt={}, method={}, failure={}",
+                    attemptId, method, cause.getClass().getSimpleName());
             throw new MercadoPagoCheckoutException("Could not read an order response from Mercado Pago.");
         }
 
         if (response == null || response.getId() == null || response.getId().isBlank()
                 || !isBrazilianCheckoutUrl(response.getCheckoutUrl())) {
+            log.warn("Mercado Pago checkout returned an incomplete or invalid response: attempt={}, method={}",
+                    attemptId, method);
             throw new MercadoPagoCheckoutException("Mercado Pago returned an invalid order or checkout URL.");
         }
         return response;
+    }
+
+    private String safeErrorCode(RestClientResponseException exception) {
+        try {
+            JsonNode body = exception.getResponseBodyAs(JsonNode.class);
+            if (body != null) {
+                for (JsonNode error : body.path("errors")) {
+                    String code = error.path("code").asString("");
+                    if (LOGGABLE_ERROR_CODES.contains(code)) {
+                        return code;
+                    }
+                }
+                String code = body.path("code").asString(body.path("error").asString(""));
+                if (LOGGABLE_ERROR_CODES.contains(code)) {
+                    return code;
+                }
+            }
+        } catch (RestClientException | IllegalStateException ignored) {
+            // The status is still useful when the provider sends a non-JSON response.
+        }
+        return "unavailable";
     }
 
     private MercadoPagoCheckoutConfig paymentConfig(GiftPaymentMethod method) {
