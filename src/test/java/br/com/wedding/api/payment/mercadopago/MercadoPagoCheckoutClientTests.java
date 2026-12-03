@@ -3,16 +3,19 @@ package br.com.wedding.api.payment.mercadopago;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.math.BigDecimal;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import br.com.wedding.api.config.MercadoPagoConfig;
@@ -28,6 +31,7 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.test.context.support.TestPropertySourceUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 
 class MercadoPagoCheckoutClientTests {
@@ -89,6 +93,65 @@ class MercadoPagoCheckoutClientTests {
 
         checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.CREDIT_CARD);
         server.verify();
+    }
+
+    @Test
+    void retriesARejectedKeyWithOneStableRecoveryKeyWhenNoOrderExists() {
+        String reference = ATTEMPT_ID.toString();
+        String recoveryKey = UUID.nameUUIDFromBytes(
+                ("mercado-pago-checkout-recovery:" + reference).getBytes(StandardCharsets.UTF_8)).toString();
+
+        server.expect(requestTo(ORDERS_URL)).andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Idempotency-Key", reference)).andRespond(reusedKey());
+        server.expect(requestTo(startsWith(ORDERS_URL + "?"))).andExpect(method(HttpMethod.GET))
+                .andExpect(queryParam("external_reference", reference))
+                .andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(ORDERS_URL)).andExpect(method(HttpMethod.POST))
+                .andExpect(header("X-Idempotency-Key", recoveryKey))
+                .andExpect(jsonPath("$.external_reference").value(reference))
+                .andRespond(withSuccess("""
+                        {"id":"ORDTST123","checkout_url":"%s"}
+                        """.formatted(CHECKOUT_URL), MediaType.APPLICATION_JSON));
+
+        assertThat(checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.CREDIT_CARD)
+                .getCheckoutUrl()).isEqualTo(URI.create(CHECKOUT_URL));
+        server.verify();
+    }
+
+    @Test
+    void reusesTheExistingOrderInsteadOfIssuingAnotherCheckout() {
+        String reference = ATTEMPT_ID.toString();
+        server.expect(requestTo(ORDERS_URL)).andExpect(method(HttpMethod.POST)).andRespond(reusedKey());
+        server.expect(requestTo(startsWith(ORDERS_URL + "?"))).andExpect(queryParam("external_reference", reference))
+                .andRespond(withSuccess("""
+                        {"data":[{"id":"ORDTST123","status":"created","external_reference":"%s"}]}
+                        """.formatted(reference), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(ORDERS_URL + "/ORDTST123")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"id":"ORDTST123","status":"created","checkout_url":"%s"}
+                        """.formatted(CHECKOUT_URL), MediaType.APPLICATION_JSON));
+
+        assertThat(checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.CREDIT_CARD)
+                .getCheckoutUrl()).isEqualTo(URI.create(CHECKOUT_URL));
+        server.verify();
+    }
+
+    @Test
+    void doesNotCreateAnotherOrderWhenRecoverySearchFails() {
+        server.expect(requestTo(ORDERS_URL)).andExpect(method(HttpMethod.POST)).andRespond(reusedKey());
+        server.expect(requestTo(startsWith(ORDERS_URL + "?"))).andExpect(method(HttpMethod.GET))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        assertThatThrownBy(() -> checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN,
+                GiftPaymentMethod.CREDIT_CARD)).isInstanceOf(MercadoPagoCheckoutException.class)
+                .hasMessageContaining("HTTP 503");
+        server.verify();
+    }
+
+    private ResponseCreator reusedKey() {
+        return withStatus(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"errors\":[{\"code\":\"idempotency_key_already_used\"}]}");
     }
 
     @Test

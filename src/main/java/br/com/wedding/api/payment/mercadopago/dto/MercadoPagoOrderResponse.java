@@ -14,6 +14,11 @@ public class MercadoPagoOrderResponse {
 
     private String id;
 
+    private String status;
+
+    @JsonProperty("external_reference")
+    private String externalReference;
+
     @JsonProperty("checkout_url")
     private URI checkoutUrl;
 }
