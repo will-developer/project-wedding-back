@@ -8,12 +8,14 @@ import java.util.Map;
 import java.util.UUID;
 
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteGroupNotFoundException;
 import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.guest.dto.CreateGuestRequest;
 import br.com.wedding.api.guest.dto.CreateInviteGroupRequest;
 import br.com.wedding.api.guest.dto.GuestResponse;
 import br.com.wedding.api.guest.dto.InviteGroupResponse;
+import br.com.wedding.api.guest.dto.UpdateInviteGroupRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
@@ -63,6 +65,16 @@ public class InviteGroupService {
         guests.flush();
 
         return toResponse(group, savedGuests);
+    }
+
+    @Transactional
+    public InviteGroupResponse update(@NotNull UUID eventId, @NotNull UUID groupId,
+            @NotNull @Valid UpdateInviteGroupRequest request) {
+        InviteGroup group = groups.lockByIdAndEventId(groupId, eventId)
+                .orElseThrow(InviteGroupNotFoundException::new);
+        String notes = request.getNotes();
+        group.updateDetails(request.getGroupName().strip(), notes == null || notes.isBlank() ? null : notes.strip());
+        return toResponse(group, guests.findAllByGroupIdOrderByNameAscIdAsc(groupId));
     }
 
     private InviteGroup createGroup(Event event, CreateInviteGroupRequest request) {

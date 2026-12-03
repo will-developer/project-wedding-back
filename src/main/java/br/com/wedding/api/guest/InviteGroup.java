@@ -44,4 +44,9 @@ public class InviteGroup {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    void updateDetails(String groupName, String notes) {
+        this.groupName = groupName;
+        this.notes = notes;
+    }
+
 }
