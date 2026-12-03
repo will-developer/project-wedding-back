@@ -8,8 +8,11 @@ import br.com.wedding.api.common.exceptions.ApplicationExceptions.GuestNotFoundE
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryChangedException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCheckoutConflictException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCheckoutUnavailableException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.RsvpDeadlinePassedException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.ReceptionDetailsRequiredException;
+import br.com.wedding.api.payment.mercadopago.MercadoPagoCheckoutException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -55,6 +58,22 @@ public class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
+    @ExceptionHandler(GiftCheckoutConflictException.class)
+    public ProblemDetail giftCheckoutConflict(GiftCheckoutConflictException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    @ExceptionHandler(GiftCheckoutUnavailableException.class)
+    public ProblemDetail giftCheckoutUnavailable(GiftCheckoutUnavailableException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+    }
+
+    @ExceptionHandler(MercadoPagoCheckoutException.class)
+    public ProblemDetail giftCheckoutGatewayFailure() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+                "The checkout provider could not create the payment link. Retry the same checkout request.");
+    }
+
     @ExceptionHandler(GiftCategoryChangedException.class)
     public ProblemDetail giftCategoryChanged(GiftCategoryChangedException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
@@ -69,6 +88,11 @@ public class ApiExceptionHandler {
     public ProblemDetail persistenceConflict(DataIntegrityViolationException exception) {
         Throwable cause = exception;
         while (cause != null) {
+            if (cause instanceof ConstraintViolationException violation
+                    && "gift_order_item_gift_fk".equals(violation.getConstraintName())) {
+                return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                        "A gift in this category is linked to an order. Move it to another category before deleting.");
+            }
             if (cause instanceof ConstraintViolationException violation
                     && "gift_category_event_fk".equals(violation.getConstraintName())) {
                 return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,

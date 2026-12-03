@@ -35,6 +35,18 @@ public final class ApplicationExceptions {
         }
     }
 
+    public static class GiftCheckoutConflictException extends RuntimeException {
+        public GiftCheckoutConflictException(String message) {
+            super(message);
+        }
+    }
+
+    public static class GiftCheckoutUnavailableException extends RuntimeException {
+        public GiftCheckoutUnavailableException() {
+            super("Gift checkout is temporarily unavailable.");
+        }
+    }
+
     public static class GiftCategoryNotFoundException extends RuntimeException {
         public GiftCategoryNotFoundException() {
             super("The gift category was not found in this event.");

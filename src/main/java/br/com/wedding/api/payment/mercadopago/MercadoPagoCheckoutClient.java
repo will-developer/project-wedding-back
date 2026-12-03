@@ -21,8 +21,12 @@ public class MercadoPagoCheckoutClient {
     private final RestClient client;
     private final String accessToken;
 
+    public boolean isConfigured() {
+        return !accessToken.isBlank();
+    }
+
     public MercadoPagoOrderResponse createCheckout(UUID attemptId, String giftName, BigDecimal amount) {
-        if (accessToken.isBlank()) {
+        if (!isConfigured()) {
             throw new IllegalStateException("Mercado Pago access token is not configured.");
         }
         if (amount.signum() <= 0) {
