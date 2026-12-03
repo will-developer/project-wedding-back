@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -38,6 +39,10 @@ import org.springframework.transaction.annotation.Transactional;
 class InviteGroupHttpTests {
 
     private static final String ROUTE = "/api/admin/events/{eventId}/invite-groups";
+    private static final String UPDATE_ROUTE = ROUTE + "/{groupId}";
+    private static final String UPDATE_REQUEST = """
+            {"groupName":"  Updated family  ","notes":"  New note  "}
+            """;
     private static final String REQUEST = """
             {
               "groupName": "  Test family  ",
@@ -185,6 +190,60 @@ class InviteGroupHttpTests {
                 .andExpect(jsonPath("$.errors['" + field + "']").exists());
         assertThat(groups.count()).isZero();
         assertThat(guests.count()).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void updatesGroupDetailsWithoutChangingCodeOrGuestResponses() throws Exception {
+        mvc.perform(post(ROUTE, eventId).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isCreated());
+        var group = groups.findAllByEventIdOrderByGroupNameAscIdAsc(eventId).getFirst();
+        var guest = guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId()).getFirst();
+        mvc.perform(put("/api/admin/events/{eventId}/guests/{guestId}/rsvp", eventId, guest.getId())
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"attending\":true}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(put(UPDATE_ROUTE, eventId, group.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(UPDATE_REQUEST))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.groupName").value("Updated family"))
+                .andExpect(jsonPath("$.notes").value("New note"))
+                .andExpect(jsonPath("$.inviteCode").value(group.getInviteCode()))
+                .andExpect(jsonPath("$.guests.length()").value(2))
+                .andExpect(jsonPath("$.guests[0].id").value(guest.getId().toString()))
+                .andExpect(jsonPath("$.guests[0].rsvpStatus").value("confirmed"));
+
+        mvc.perform(get(ROUTE, eventId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].groupName").value("Updated family"));
+        assertThat(guests.count()).isEqualTo(2);
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void rejectsEditingGroupOutsideEventAndInvalidDetails() throws Exception {
+        mvc.perform(post(ROUTE, eventId).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isCreated());
+        var group = groups.findAllByEventIdOrderByGroupNameAscIdAsc(eventId).getFirst();
+
+        mvc.perform(put(UPDATE_ROUTE, UUID.randomUUID(), group.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(UPDATE_REQUEST))
+                .andExpect(status().isNotFound());
+        mvc.perform(put(UPDATE_ROUTE, eventId, group.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"groupName\":\" \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.groupName").exists());
+        assertThat(group.getGroupName()).isEqualTo("Test family");
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "GUEST")
+    void requiresAdminRoleToEdit() throws Exception {
+        mvc.perform(put(UPDATE_ROUTE, eventId, UUID.randomUUID()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(UPDATE_REQUEST))
+                .andExpect(status().isForbidden());
     }
 
     @Test
