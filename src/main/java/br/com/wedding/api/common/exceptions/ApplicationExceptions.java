@@ -21,6 +21,13 @@ public final class ApplicationExceptions {
         }
     }
 
+    public static class InviteGroupNotFoundException extends RuntimeException {
+
+        public InviteGroupNotFoundException() {
+            super("The invitation group was not found in this event.");
+        }
+    }
+
     public static class GuestNotFoundException extends RuntimeException {
 
         public GuestNotFoundException() {
