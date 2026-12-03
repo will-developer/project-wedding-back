@@ -1,0 +1,202 @@
+package br.com.wedding.api.payment.mercadopago;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import br.com.wedding.api.payment.GiftPaymentMethod;
+import br.com.wedding.api.payment.mercadopago.dto.CreateMercadoPagoOrderRequest;
+import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoCheckoutConfig;
+import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderItemRequest;
+import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderResponse;
+import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderSearchResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.databind.JsonNode;
+
+@Slf4j
+@RequiredArgsConstructor
+public class MercadoPagoCheckoutClient {
+
+    private static final String KEY_ALREADY_USED = "idempotency_key_already_used";
+    private static final Set<String> LOGGABLE_ERROR_CODES = Set.of(
+            "unauthorized", "forbidden", "bad_request", "invalid_access_token", "required_properties",
+            "order_items_total_amount_mismatch", "invalid_total_amount", "maximum_items", "unsupported_properties",
+            "minimum_properties", "idempotency_validation_failed", "property_value", "property_type",
+            "json_syntax_error", KEY_ALREADY_USED, "resource_locked", "internal_error",
+            "invalid_idempotency_key_length", "empty_required_header", "invalid_installments");
+
+    private final RestClient client;
+    private final String accessToken;
+
+    public boolean isConfigured() {
+        return !accessToken.isBlank();
+    }
+
+    public MercadoPagoOrderResponse createCheckout(UUID attemptId, String giftName, BigDecimal amount,
+            GiftPaymentMethod method) {
+        if (!isConfigured()) {
+            throw new IllegalStateException("Mercado Pago access token is not configured.");
+        }
+        if (amount.signum() <= 0) {
+            throw new IllegalArgumentException("Checkout amount must be positive.");
+        }
+
+        String reference = attemptId.toString();
+        String price = amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        MercadoPagoOrderItemRequest item = MercadoPagoOrderItemRequest.builder()
+                .title(giftName)
+                .unitPrice(price)
+                .quantity(1)
+                .build();
+        CreateMercadoPagoOrderRequest order = CreateMercadoPagoOrderRequest.builder()
+                .type("online")
+                .processingMode("manual")
+                .externalReference(reference)
+                .totalAmount(price)
+                .items(List.of(item))
+                .config(paymentConfig(method))
+                .build();
+        MercadoPagoOrderResponse response;
+        try {
+            response = createOrRecover(order, reference);
+        } catch (RestClientResponseException exception) {
+            log.warn("Mercado Pago checkout rejected: attempt={}, method={}, httpStatus={}, code={}",
+                    attemptId, method, exception.getStatusCode().value(), safeErrorCode(exception));
+            throw new MercadoPagoCheckoutException(
+                    "Mercado Pago order request failed with HTTP " + exception.getStatusCode().value() + ".");
+        } catch (RestClientException exception) {
+            Throwable cause = exception.getMostSpecificCause();
+            log.warn("Mercado Pago checkout request failed: attempt={}, method={}, failure={}",
+                    attemptId, method, cause.getClass().getSimpleName());
+            throw new MercadoPagoCheckoutException("Could not read an order response from Mercado Pago.");
+        }
+
+        if (response == null || response.getId() == null || response.getId().isBlank()
+                || !isBrazilianCheckoutUrl(response.getCheckoutUrl())) {
+            log.warn("Mercado Pago checkout returned an incomplete or invalid response: attempt={}, method={}",
+                    attemptId, method);
+            throw new MercadoPagoCheckoutException("Mercado Pago returned an invalid order or checkout URL.");
+        }
+        return response;
+    }
+
+    private MercadoPagoOrderResponse createOrRecover(CreateMercadoPagoOrderRequest order, String reference) {
+        try {
+            return postOrder(order, reference);
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() != 409 || !KEY_ALREADY_USED.equals(safeErrorCode(exception))) {
+                throw exception;
+            }
+            MercadoPagoOrderResponse existing = findOrder(reference);
+            if (existing != null) {
+                return existing;
+            }
+            // The same recovery key is shared by all retries of this reservation.
+            String recoveryKey = UUID.nameUUIDFromBytes(
+                    ("mercado-pago-checkout-recovery:" + reference).getBytes(StandardCharsets.UTF_8)).toString();
+            return postOrder(order, recoveryKey);
+        }
+    }
+
+    private MercadoPagoOrderResponse postOrder(CreateMercadoPagoOrderRequest order, String key) {
+        return client.post()
+                .uri("/v1/orders")
+                .headers(headers -> headers.setBearerAuth(accessToken))
+                .header("X-Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .body(order)
+                .retrieve()
+                .body(MercadoPagoOrderResponse.class);
+    }
+
+    private MercadoPagoOrderResponse findOrder(String reference) {
+        Instant now = Instant.now();
+        MercadoPagoOrderSearchResponse search = client.get()
+                .uri(builder -> builder.path("/v1/orders")
+                        .queryParam("begin_date", now.minus(2, ChronoUnit.DAYS))
+                        .queryParam("end_date", now)
+                        .queryParam("external_reference", reference)
+                        .build())
+                .headers(headers -> headers.setBearerAuth(accessToken))
+                .accept(MediaType.APPLICATION_JSON)
+                .retrieve()
+                .body(MercadoPagoOrderSearchResponse.class);
+        if (search == null || search.getData() == null) {
+            throw new MercadoPagoCheckoutException("Mercado Pago returned an invalid order search response.");
+        }
+        if (search.getData().isEmpty()) {
+            return null;
+        }
+        MercadoPagoOrderResponse existing = search.getData().getFirst();
+        if (search.getData().size() != 1 || existing == null || !reference.equals(existing.getExternalReference())
+                || !"created".equals(existing.getStatus()) || existing.getId() == null || existing.getId().isBlank()) {
+            throw new MercadoPagoCheckoutException("Existing Mercado Pago orders require reconciliation.");
+        }
+        if (existing.getCheckoutUrl() != null) {
+            return existing;
+        }
+        MercadoPagoOrderResponse details = client.get()
+                .uri("/v1/orders/{orderId}", existing.getId())
+                .headers(headers -> headers.setBearerAuth(accessToken))
+                .accept(MediaType.APPLICATION_JSON)
+                .retrieve()
+                .body(MercadoPagoOrderResponse.class);
+        if (details == null || !existing.getId().equals(details.getId()) || !"created".equals(details.getStatus())) {
+            throw new MercadoPagoCheckoutException("Existing Mercado Pago order could not be recovered.");
+        }
+        return details;
+    }
+
+    private String safeErrorCode(RestClientResponseException exception) {
+        try {
+            JsonNode body = exception.getResponseBodyAs(JsonNode.class);
+            if (body != null) {
+                for (JsonNode error : body.path("errors")) {
+                    String code = error.path("code").asString("");
+                    if (LOGGABLE_ERROR_CODES.contains(code)) {
+                        return code;
+                    }
+                }
+                String code = body.path("code").asString(body.path("error").asString(""));
+                if (LOGGABLE_ERROR_CODES.contains(code)) {
+                    return code;
+                }
+            }
+        } catch (RestClientException | IllegalStateException ignored) {
+            // The status is still useful when the provider sends a non-JSON response.
+        }
+        return "unavailable";
+    }
+
+    private MercadoPagoCheckoutConfig paymentConfig(GiftPaymentMethod method) {
+        List<String> excluded = switch (method) {
+            case PIX -> List.of("credit_card", "debit_card", "prepaid_card", "ticket", "account_money",
+                    "digital_currency");
+            case CREDIT_CARD -> List.of("bank_transfer", "debit_card", "prepaid_card", "ticket", "account_money",
+                    "digital_currency");
+        };
+        return MercadoPagoCheckoutConfig.builder().paymentMethod(MercadoPagoCheckoutConfig.PaymentMethod.builder()
+                .excludedTypes(excluded)
+                .maxInstallments(method == GiftPaymentMethod.CREDIT_CARD ? 12 : null)
+                .build()).build();
+    }
+
+    private boolean isBrazilianCheckoutUrl(URI url) {
+        return url != null && "https".equalsIgnoreCase(url.getScheme())
+                && ("www.mercadopago.com.br".equalsIgnoreCase(url.getHost())
+                        || "mercadopago.com.br".equalsIgnoreCase(url.getHost()))
+                && url.getUserInfo() == null && (url.getPort() == -1 || url.getPort() == 443);
+    }
+}

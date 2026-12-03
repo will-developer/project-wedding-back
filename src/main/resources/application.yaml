@@ -22,6 +22,11 @@ server:
         same-site: lax
 
 app:
+  mercado-pago:
+    base-url: ${MERCADO_PAGO_BASE_URL:https://api.mercadopago.com}
+    access-token: ${MERCADO_PAGO_ACCESS_TOKEN:}
+    pix-fee-percent: ${MERCADO_PAGO_PIX_FEE_PERCENT:}
+    credit-card-fee-percent: ${MERCADO_PAGO_CREDIT_CARD_FEE_PERCENT:}
   guest-access:
     max-attempts: 10
     challenge-after-failures: 3
