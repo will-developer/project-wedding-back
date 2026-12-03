@@ -1,0 +1,63 @@
+package br.com.wedding.api.gift.order;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@Entity
+@Table(name = "gift_order")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+class GiftOrder {
+
+    @Id
+    private UUID id;
+
+    @Column(nullable = false)
+    private UUID groupId;
+
+    @Column(nullable = false)
+    private UUID requestId;
+
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal totalAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private GiftOrderStatus status;
+
+    @Column(nullable = false)
+    private Instant expiresAt;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    @OneToMany(mappedBy = "order", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    private List<GiftOrderItem> items;
+
+    GiftOrder(UUID groupId, UUID requestId, UUID giftId, String giftName, BigDecimal price, Instant now, Instant expiresAt) {
+        this.id = UUID.randomUUID();
+        this.groupId = groupId;
+        this.requestId = requestId;
+        this.totalAmount = price;
+        this.status = GiftOrderStatus.AWAITING_PAYMENT;
+        this.createdAt = now;
+        this.expiresAt = expiresAt;
+        this.items = new ArrayList<>();
+        this.items.add(new GiftOrderItem(this, giftId, giftName, price));
+    }
+}
