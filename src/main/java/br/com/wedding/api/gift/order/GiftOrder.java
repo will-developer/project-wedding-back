@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import br.com.wedding.api.gift.order.dto.GiftCheckoutQuote;
+import br.com.wedding.api.payment.GiftPaymentMethod;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -33,8 +35,12 @@ class GiftOrder {
     @Column(nullable = false)
     private UUID requestId;
 
-    @Column(nullable = false, precision = 10, scale = 2)
+    @Column(nullable = false, precision = 14, scale = 2)
     private BigDecimal totalAmount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private GiftPaymentMethod paymentMethod;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -49,15 +55,17 @@ class GiftOrder {
     @OneToMany(mappedBy = "order", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<GiftOrderItem> items;
 
-    GiftOrder(UUID groupId, UUID requestId, UUID giftId, String giftName, BigDecimal price, Instant now, Instant expiresAt) {
+    GiftOrder(UUID groupId, UUID requestId, UUID giftId, String giftName, GiftCheckoutQuote quote,
+            Instant now, Instant expiresAt) {
         this.id = UUID.randomUUID();
         this.groupId = groupId;
         this.requestId = requestId;
-        this.totalAmount = price;
+        this.totalAmount = quote.getTotalAmount();
+        this.paymentMethod = quote.getMethod();
         this.status = GiftOrderStatus.AWAITING_PAYMENT;
         this.createdAt = now;
         this.expiresAt = expiresAt;
         this.items = new ArrayList<>();
-        this.items.add(new GiftOrderItem(this, giftId, giftName, price));
+        this.items.add(new GiftOrderItem(this, giftId, giftName, quote.getGiftAmount()));
     }
 }

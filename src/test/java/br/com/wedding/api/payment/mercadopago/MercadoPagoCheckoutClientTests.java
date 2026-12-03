@@ -2,8 +2,10 @@ package br.com.wedding.api.payment.mercadopago;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -14,6 +16,7 @@ import java.net.URI;
 import java.util.UUID;
 
 import br.com.wedding.api.config.MercadoPagoConfig;
+import br.com.wedding.api.payment.GiftPaymentMethod;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,6 +55,8 @@ class MercadoPagoCheckoutClientTests {
                 .andExpect(header("Authorization", "Bearer example-test-token"))
                 .andExpect(header("X-Idempotency-Key", ATTEMPT_ID.toString()))
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.config.payment_method.not_allowed_types").value(contains(
+                        "credit_card", "debit_card", "prepaid_card", "ticket", "account_money", "digital_currency")))
                 .andExpect(content().json("""
                         {
                           "type": "online",
@@ -65,7 +70,7 @@ class MercadoPagoCheckoutClientTests {
                         {"id":"ORDTST123","status":"created","checkout_url":"%s","currency":"BRL"}
                         """.formatted(CHECKOUT_URL), MediaType.APPLICATION_JSON));
 
-        var result = checkout.createCheckout(ATTEMPT_ID, "Presente de teste", new BigDecimal("50"));
+        var result = checkout.createCheckout(ATTEMPT_ID, "Presente de teste", new BigDecimal("50"), GiftPaymentMethod.PIX);
 
         assertThat(result.getId()).isEqualTo("ORDTST123");
         assertThat(result.getCheckoutUrl()).isEqualTo(URI.create(CHECKOUT_URL));
@@ -73,9 +78,23 @@ class MercadoPagoCheckoutClientTests {
     }
 
     @Test
+    void configuresCardCheckoutAndLeavesPixOut() {
+        server.expect(requestTo(ORDERS_URL))
+                .andExpect(jsonPath("$.config.payment_method.not_allowed_types").value(contains(
+                        "bank_transfer", "debit_card", "prepaid_card", "ticket", "account_money", "digital_currency")))
+                .andExpect(jsonPath("$.config.payment_method.max_installments").value(12))
+                .andRespond(withSuccess("""
+                        {"id":"ORDTST123","checkout_url":"%s"}
+                        """.formatted(CHECKOUT_URL), MediaType.APPLICATION_JSON));
+
+        checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.CREDIT_CARD);
+        server.verify();
+    }
+
+    @Test
     void missingTokenDoesNotCallGateway() {
         var unconfigured = new MercadoPagoCheckoutClient(restClient, "");
-        assertThatThrownBy(() -> unconfigured.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN))
+        assertThatThrownBy(() -> unconfigured.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.PIX))
                 .isInstanceOf(IllegalStateException.class);
 
         server.verify();
@@ -94,7 +113,7 @@ class MercadoPagoCheckoutClientTests {
             assertThat(context.getEnvironment().getRequiredProperty("app.mercado-pago.base-url"))
                     .isEqualTo("https://gateway.example.test");
             var unconfigured = context.getBean(MercadoPagoCheckoutClient.class);
-            assertThatThrownBy(() -> unconfigured.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN))
+            assertThatThrownBy(() -> unconfigured.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.PIX))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("access token is not configured");
         }
@@ -105,7 +124,7 @@ class MercadoPagoCheckoutClientTests {
         server.expect(requestTo(ORDERS_URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED)
                 .body("{\"detail\":\"gateway details\"}").contentType(MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN))
+        assertThatThrownBy(() -> checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.PIX))
                 .isInstanceOf(MercadoPagoCheckoutException.class)
                 .hasMessageContaining("HTTP 401")
                 .hasMessageNotContaining("gateway details");
@@ -122,7 +141,7 @@ class MercadoPagoCheckoutClientTests {
     void rejectsMissingOrUnexpectedCheckoutUrls(String body) {
         server.expect(requestTo(ORDERS_URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN))
+        assertThatThrownBy(() -> checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.PIX))
                 .isInstanceOf(MercadoPagoCheckoutException.class)
                 .hasMessageContaining("invalid order or checkout URL");
 

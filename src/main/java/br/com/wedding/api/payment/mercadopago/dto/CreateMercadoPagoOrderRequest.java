@@ -22,4 +22,6 @@ public class CreateMercadoPagoOrderRequest {
     private final String totalAmount;
 
     private final List<MercadoPagoOrderItemRequest> items;
+
+    private final MercadoPagoCheckoutConfig config;
 }

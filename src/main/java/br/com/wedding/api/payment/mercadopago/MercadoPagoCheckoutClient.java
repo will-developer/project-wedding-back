@@ -6,7 +6,9 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
+import br.com.wedding.api.payment.GiftPaymentMethod;
 import br.com.wedding.api.payment.mercadopago.dto.CreateMercadoPagoOrderRequest;
+import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoCheckoutConfig;
 import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderItemRequest;
 import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderResponse;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +27,8 @@ public class MercadoPagoCheckoutClient {
         return !accessToken.isBlank();
     }
 
-    public MercadoPagoOrderResponse createCheckout(UUID attemptId, String giftName, BigDecimal amount) {
+    public MercadoPagoOrderResponse createCheckout(UUID attemptId, String giftName, BigDecimal amount,
+            GiftPaymentMethod method) {
         if (!isConfigured()) {
             throw new IllegalStateException("Mercado Pago access token is not configured.");
         }
@@ -46,6 +49,7 @@ public class MercadoPagoCheckoutClient {
                 .externalReference(reference)
                 .totalAmount(price)
                 .items(List.of(item))
+                .config(paymentConfig(method))
                 .build();
         MercadoPagoOrderResponse response;
         try {
@@ -70,6 +74,19 @@ public class MercadoPagoCheckoutClient {
             throw new MercadoPagoCheckoutException("Mercado Pago returned an invalid order or checkout URL.");
         }
         return response;
+    }
+
+    private MercadoPagoCheckoutConfig paymentConfig(GiftPaymentMethod method) {
+        List<String> excluded = switch (method) {
+            case PIX -> List.of("credit_card", "debit_card", "prepaid_card", "ticket", "account_money",
+                    "digital_currency");
+            case CREDIT_CARD -> List.of("bank_transfer", "debit_card", "prepaid_card", "ticket", "account_money",
+                    "digital_currency");
+        };
+        return MercadoPagoCheckoutConfig.builder().paymentMethod(MercadoPagoCheckoutConfig.PaymentMethod.builder()
+                .excludedTypes(excluded)
+                .maxInstallments(method == GiftPaymentMethod.CREDIT_CARD ? 12 : null)
+                .build()).build();
     }
 
     private boolean isBrazilianCheckoutUrl(URI url) {
