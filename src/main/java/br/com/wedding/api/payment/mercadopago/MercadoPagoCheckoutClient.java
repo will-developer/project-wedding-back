@@ -6,6 +6,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -39,6 +40,8 @@ public class MercadoPagoCheckoutClient {
 
     private final RestClient client;
     private final String accessToken;
+    private final boolean excludeWallet;
+    private final int interestFreeInstallments;
 
     public boolean isConfigured() {
         return !accessToken.isBlank();
@@ -260,13 +263,26 @@ public class MercadoPagoCheckoutClient {
         List<String> excluded = switch (method) {
             case PIX -> List.of("credit_card", "debit_card", "prepaid_card", "ticket", "atm", "account_money",
                     "digital_currency");
-            case CREDIT_CARD -> List.of("bank_transfer", "debit_card", "prepaid_card", "ticket", "account_money",
+            case CREDIT_CARD -> List.of("bank_transfer", "debit_card", "prepaid_card", "ticket", "atm", "account_money",
                     "digital_currency");
         };
-        return MercadoPagoCheckoutConfig.builder().paymentMethod(MercadoPagoCheckoutConfig.PaymentMethod.builder()
-                .excludedTypes(excluded)
-                .maxInstallments(method == GiftPaymentMethod.CREDIT_CARD ? 12 : null)
-                .build()).build();
+        if (excludeWallet) {
+            excluded = new ArrayList<>(excluded);
+            excluded.add("wallet");
+        }
+        var paymentMethod = MercadoPagoCheckoutConfig.PaymentMethod.builder().excludedTypes(excluded);
+        if (method == GiftPaymentMethod.CREDIT_CARD) {
+            paymentMethod.maxInstallments(12);
+            if (interestFreeInstallments > 1) {
+                paymentMethod.installments(MercadoPagoCheckoutConfig.Installments.builder()
+                        .interestFree(MercadoPagoCheckoutConfig.InstallmentRange.builder()
+                                .type("range")
+                                .values(List.of(2, interestFreeInstallments))
+                                .build())
+                        .build());
+            }
+        }
+        return MercadoPagoCheckoutConfig.builder().paymentMethod(paymentMethod.build()).build();
     }
 
     private boolean isBrazilianCheckoutUrl(URI url) {
