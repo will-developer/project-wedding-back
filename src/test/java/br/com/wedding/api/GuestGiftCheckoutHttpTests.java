@@ -144,6 +144,11 @@ class GuestGiftCheckoutHttpTests {
                 .andExpect(jsonPath("$.checkoutUrl").value(CHECKOUT_URL))
                 .andExpect(jsonPath("$.expiresAt").isString())
                 .andReturn().getResponse().getContentAsString();
+        assertThat(jdbc.queryForObject("""
+                select extract(epoch from (o.expires_at - o.created_at))::bigint
+                from gift_order o join gift_order_item i on i.order_id = o.id
+                where i.gift_id = ?
+                """, Long.class, gift.getId())).isEqualTo(3600L);
         String retryResponse = checkout(gift.getId(), key).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         assertThat(retryResponse).isEqualTo(firstResponse);

@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class GiftCheckoutReservationService {
 
-    private static final Duration RESERVATION_DURATION = Duration.ofDays(1);
+    private static final Duration RESERVATION_DURATION = Duration.ofHours(1);
 
     private final InviteGroupRepository groups;
     private final GiftRepository gifts;
