@@ -258,7 +258,7 @@ public class MercadoPagoCheckoutClient {
 
     private MercadoPagoCheckoutConfig paymentConfig(GiftPaymentMethod method) {
         List<String> excluded = switch (method) {
-            case PIX -> List.of("credit_card", "debit_card", "prepaid_card", "ticket", "account_money",
+            case PIX -> List.of("credit_card", "debit_card", "prepaid_card", "ticket", "atm", "account_money",
                     "digital_currency");
             case CREDIT_CARD -> List.of("bank_transfer", "debit_card", "prepaid_card", "ticket", "account_money",
                     "digital_currency");

@@ -19,6 +19,7 @@ class GiftCheckoutService {
     private final GiftCheckoutLifecycleService lifecycle;
     private final GiftCheckoutReconciliation reconciliation;
     private final MercadoPagoCheckoutClient mercadoPago;
+    private final GiftCheckoutPricing pricing;
 
     public GiftCheckoutQuotesResponse quotes(GuestIdentity identity, UUID giftId) {
         reservations.requireInvitation(identity);
@@ -27,7 +28,7 @@ class GiftCheckoutService {
     }
 
     public GiftCheckoutResponse create(GuestIdentity identity, UUID requestId, CreateGiftCheckoutRequest request) {
-        if (!mercadoPago.isConfigured()) {
+        if (!mercadoPago.isConfigured() || !pricing.supports(request.getMethod())) {
             throw new GiftCheckoutUnavailableException();
         }
         reservations.requireInvitation(identity);

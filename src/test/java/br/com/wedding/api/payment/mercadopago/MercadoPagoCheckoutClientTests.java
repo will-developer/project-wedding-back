@@ -60,7 +60,7 @@ class MercadoPagoCheckoutClientTests {
                 .andExpect(header("X-Idempotency-Key", ATTEMPT_ID.toString()))
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.config.payment_method.not_allowed_types").value(contains(
-                        "credit_card", "debit_card", "prepaid_card", "ticket", "account_money", "digital_currency")))
+                        "credit_card", "debit_card", "prepaid_card", "ticket", "atm", "account_money", "digital_currency")))
                 .andExpect(content().json("""
                         {
                           "type": "online",

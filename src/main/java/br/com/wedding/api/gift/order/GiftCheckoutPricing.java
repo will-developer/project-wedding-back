@@ -17,14 +17,21 @@ class GiftCheckoutPricing {
 
     private final Map<GiftPaymentMethod, BigDecimal> rates = new EnumMap<>(GiftPaymentMethod.class);
 
-    GiftCheckoutPricing(@Value("${app.mercado-pago.pix-fee-percent}") String pix,
+    GiftCheckoutPricing(@Value("${app.mercado-pago.pix-enabled}") boolean pixEnabled,
+            @Value("${app.mercado-pago.pix-fee-percent}") String pix,
             @Value("${app.mercado-pago.credit-card-fee-percent}") String creditCard) {
-        register(GiftPaymentMethod.PIX, pix);
+        if (pixEnabled) {
+            register(GiftPaymentMethod.PIX, pix);
+        }
         register(GiftPaymentMethod.CREDIT_CARD, creditCard);
     }
 
     List<GiftCheckoutQuote> quotes(BigDecimal price) {
         return rates.keySet().stream().map(method -> quote(price, method)).toList();
+    }
+
+    boolean supports(GiftPaymentMethod method) {
+        return rates.containsKey(method);
     }
 
     GiftCheckoutQuote quote(BigDecimal price, GiftPaymentMethod method) {

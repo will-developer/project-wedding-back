@@ -64,7 +64,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest(properties = {"spring.flyway.enabled=true", "app.mercado-pago.pix-fee-percent=1",
+@SpringBootTest(properties = {"spring.flyway.enabled=true", "app.mercado-pago.pix-enabled=true",
+    "app.mercado-pago.pix-fee-percent=1",
     "app.mercado-pago.credit-card-fee-percent=5", "app.mercado-pago.webhook-secret=checkout-test-secret"})
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
