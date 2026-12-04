@@ -19,6 +19,7 @@ import br.com.wedding.api.gift.dto.GiftResponse;
 import br.com.wedding.api.gift.dto.GuestGiftResponse;
 import br.com.wedding.api.gift.dto.UpdateGiftRequest;
 import br.com.wedding.api.gift.order.GiftCheckoutReconciliation;
+import br.com.wedding.api.gift.order.GiftCheckoutPricing;
 import br.com.wedding.api.guest.InviteGroupRepository;
 import br.com.wedding.api.guest.access.GuestIdentity;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class GiftService {
     private final InviteGroupRepository groups;
     private final GiftCategoryRepository categories;
     private final GiftCheckoutReconciliation checkout;
+    private final GiftCheckoutPricing pricing;
 
     public List<GuestGiftResponse> listForGuest(GuestIdentity identity) {
         if (!groups.existsByIdAndEventId(identity.getGroupId(), identity.getEventId())) {
@@ -50,6 +52,7 @@ public class GiftService {
                         .name(gift.getName())
                         .description(gift.getDescription())
                         .imageUrl(gift.getImageUrl())
+                        .checkoutOptions(gift.getAvailableQuantity() > 0 ? pricing.quotes(gift.getPrice()) : List.of())
                         .price(gift.getPrice())
                         .availableQuantity(gift.getAvailableQuantity())
                         .received(received.contains(gift.getId()))

@@ -29,6 +29,8 @@ app:
     pix-enabled: ${MERCADO_PAGO_PIX_ENABLED:false}
     pix-fee-percent: ${MERCADO_PAGO_PIX_FEE_PERCENT:}
     credit-card-fee-percent: ${MERCADO_PAGO_CREDIT_CARD_FEE_PERCENT:}
+    credit-card-three-installment-fee-percent: ${MERCADO_PAGO_CREDIT_CARD_THREE_INSTALLMENT_FEE_PERCENT:8.61}
+    credit-card-interest-free-installments: ${MERCADO_PAGO_CREDIT_CARD_INTEREST_FREE_INSTALLMENTS:0}
   guest-access:
     max-attempts: 10
     challenge-after-failures: 3

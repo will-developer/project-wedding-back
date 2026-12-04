@@ -14,4 +14,5 @@ public class GiftCheckoutQuote {
     private final BigDecimal giftAmount;
     private final BigDecimal feeAmount;
     private final BigDecimal totalAmount;
+    private final int interestFreeInstallments;
 }
