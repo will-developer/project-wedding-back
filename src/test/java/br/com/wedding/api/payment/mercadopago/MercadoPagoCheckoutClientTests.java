@@ -155,6 +155,26 @@ class MercadoPagoCheckoutClientTests {
     }
 
     @Test
+    void resolvesCancellationConflictUsingTheVerifiedOrderRatherThanAssumingCancellation() {
+        String cancelKey = UUID.nameUUIDFromBytes("mercado-pago-cancel:ORDTST123".getBytes(StandardCharsets.UTF_8)).toString();
+        server.expect(requestTo(ORDERS_URL + "/ORDTST123/cancel"))
+                .andExpect(method(HttpMethod.POST)).andExpect(header("X-Idempotency-Key", cancelKey))
+                .andRespond(withStatus(HttpStatus.CONFLICT));
+        server.expect(requestTo(ORDERS_URL + "/ORDTST123"))
+                .andExpect(method(HttpMethod.GET)).andExpect(header("Authorization", "Bearer example-test-token"))
+                .andRespond(withSuccess("""
+                        {"id":"ORDTST123","status":"processed","status_detail":"accredited",
+                         "total_amount":"105.14","total_paid_amount":"128.39","external_reference":"%s"}
+                        """.formatted(ATTEMPT_ID), MediaType.APPLICATION_JSON));
+
+        var result = checkout.cancelOrder("ORDTST123");
+        assertThat(result.getStatus()).isEqualTo("processed");
+        assertThat(result.getStatusDetail()).isEqualTo("accredited");
+        assertThat(result.getTotalAmount()).isEqualByComparingTo("105.14");
+        server.verify();
+    }
+
+    @Test
     void missingTokenDoesNotCallGateway() {
         var unconfigured = new MercadoPagoCheckoutClient(restClient, "");
         assertThatThrownBy(() -> unconfigured.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.PIX))
