@@ -25,8 +25,13 @@ app:
   mercado-pago:
     base-url: ${MERCADO_PAGO_BASE_URL:https://api.mercadopago.com}
     access-token: ${MERCADO_PAGO_ACCESS_TOKEN:}
+    webhook-secret: ${MERCADO_PAGO_WEBHOOK_SECRET:}
+    pix-enabled: ${MERCADO_PAGO_PIX_ENABLED:false}
+    exclude-wallet: ${MERCADO_PAGO_EXCLUDE_WALLET:false}
     pix-fee-percent: ${MERCADO_PAGO_PIX_FEE_PERCENT:}
     credit-card-fee-percent: ${MERCADO_PAGO_CREDIT_CARD_FEE_PERCENT:}
+    credit-card-three-installment-fee-percent: ${MERCADO_PAGO_CREDIT_CARD_THREE_INSTALLMENT_FEE_PERCENT:8.61}
+    credit-card-interest-free-installments: ${MERCADO_PAGO_CREDIT_CARD_INTEREST_FREE_INSTALLMENTS:0}
   guest-access:
     max-attempts: 10
     challenge-after-failures: 3

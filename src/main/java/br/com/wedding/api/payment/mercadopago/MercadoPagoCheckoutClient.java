@@ -6,7 +6,9 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -38,6 +40,8 @@ public class MercadoPagoCheckoutClient {
 
     private final RestClient client;
     private final String accessToken;
+    private final boolean excludeWallet;
+    private final int interestFreeInstallments;
 
     public boolean isConfigured() {
         return !accessToken.isBlank();
@@ -74,7 +78,8 @@ public class MercadoPagoCheckoutClient {
             log.warn("Mercado Pago checkout rejected: attempt={}, method={}, httpStatus={}, code={}",
                     attemptId, method, exception.getStatusCode().value(), safeErrorCode(exception));
             throw new MercadoPagoCheckoutException(
-                    "Mercado Pago order request failed with HTTP " + exception.getStatusCode().value() + ".");
+                    "Mercado Pago order request failed with HTTP " + exception.getStatusCode().value() + ".",
+                    exception.getStatusCode().value() == 400);
         } catch (RestClientException exception) {
             Throwable cause = exception.getMostSpecificCause();
             log.warn("Mercado Pago checkout request failed: attempt={}, method={}, failure={}",
@@ -98,7 +103,15 @@ public class MercadoPagoCheckoutClient {
             if (exception.getStatusCode().value() != 409 || !KEY_ALREADY_USED.equals(safeErrorCode(exception))) {
                 throw exception;
             }
-            MercadoPagoOrderResponse existing = findOrder(reference);
+            MercadoPagoOrderResponse existing;
+            try {
+                existing = findOrder(reference);
+            } catch (RestClientResponseException lookupFailure) {
+                throw new MercadoPagoCheckoutException("Mercado Pago order lookup failed with HTTP "
+                        + lookupFailure.getStatusCode().value() + ".");
+            } catch (RestClientException lookupFailure) {
+                throw new MercadoPagoCheckoutException("Could not verify whether the original payment order exists.");
+            }
             if (existing != null) {
                 return existing;
             }
@@ -159,6 +172,72 @@ public class MercadoPagoCheckoutClient {
         return details;
     }
 
+    public MercadoPagoOrderResponse getOrder(String gatewayOrderId) {
+        try {
+            MercadoPagoOrderResponse order = client.get()
+                    .uri("/v1/orders/{orderId}", gatewayOrderId)
+                    .headers(headers -> headers.setBearerAuth(accessToken))
+                    .retrieve().body(MercadoPagoOrderResponse.class);
+            if (order != null && gatewayOrderId.equals(order.getId())) {
+                return order;
+            }
+        } catch (RestClientException exception) {
+            throw new MercadoPagoCheckoutException("Could not consult Mercado Pago order.");
+        }
+        throw new MercadoPagoCheckoutException("Invalid Mercado Pago order response.");
+    }
+
+    public Optional<MercadoPagoOrderResponse> findOrderByReference(UUID reference, Instant createdAt) {
+        Instant endDate = createdAt.plus(2, ChronoUnit.DAYS);
+        Instant now = Instant.now();
+        try {
+            MercadoPagoOrderSearchResponse result = client.get()
+                    .uri(builder -> builder.path("/v1/orders")
+                            .queryParam("external_reference", reference)
+                            .queryParam("begin_date", createdAt.minus(1, ChronoUnit.HOURS))
+                            .queryParam("end_date", endDate.isAfter(now) ? now : endDate)
+                            .build())
+                    .headers(headers -> headers.setBearerAuth(accessToken))
+                    .retrieve().body(MercadoPagoOrderSearchResponse.class);
+            if (result != null && result.getData() != null) {
+                if (result.getData().isEmpty()) {
+                    return Optional.empty();
+                }
+                if (result.getData().size() == 1) {
+                    MercadoPagoOrderResponse order = result.getData().getFirst();
+                    if (order != null && reference.toString().equals(order.getExternalReference())
+                            && order.getId() != null && !order.getId().isBlank()) {
+                        return Optional.of(getOrder(order.getId()));
+                    }
+                }
+            }
+        } catch (RestClientException exception) {
+            throw new MercadoPagoCheckoutException("Could not search Mercado Pago orders.");
+        }
+        throw new MercadoPagoCheckoutException("Ambiguous Mercado Pago order search response.");
+    }
+
+    public MercadoPagoOrderResponse cancelOrder(String gatewayOrderId) {
+        UUID key = UUID.nameUUIDFromBytes(("mercado-pago-cancel:" + gatewayOrderId).getBytes(StandardCharsets.UTF_8));
+        try {
+            MercadoPagoOrderResponse canceled = client.post().uri("/v1/orders/{orderId}/cancel", gatewayOrderId)
+                    .headers(headers -> headers.setBearerAuth(accessToken))
+                    .header("X-Idempotency-Key", key.toString())
+                    .retrieve().body(MercadoPagoOrderResponse.class);
+            if (canceled != null && gatewayOrderId.equals(canceled.getId()) && "canceled".equals(canceled.getStatus())
+                    && canceled.getExternalReference() != null && canceled.getTotalAmount() != null) {
+                return canceled;
+            }
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() != 409) {
+                throw new MercadoPagoCheckoutException("Mercado Pago rejected order cancellation.");
+            }
+        } catch (RestClientException exception) {
+            throw new MercadoPagoCheckoutException("Could not confirm Mercado Pago order cancellation.");
+        }
+        return getOrder(gatewayOrderId);
+    }
+
     private String safeErrorCode(RestClientResponseException exception) {
         try {
             JsonNode body = exception.getResponseBodyAs(JsonNode.class);
@@ -182,15 +261,28 @@ public class MercadoPagoCheckoutClient {
 
     private MercadoPagoCheckoutConfig paymentConfig(GiftPaymentMethod method) {
         List<String> excluded = switch (method) {
-            case PIX -> List.of("credit_card", "debit_card", "prepaid_card", "ticket", "account_money",
+            case PIX -> List.of("credit_card", "debit_card", "prepaid_card", "ticket", "atm", "account_money",
                     "digital_currency");
-            case CREDIT_CARD -> List.of("bank_transfer", "debit_card", "prepaid_card", "ticket", "account_money",
+            case CREDIT_CARD -> List.of("bank_transfer", "debit_card", "prepaid_card", "ticket", "atm", "account_money",
                     "digital_currency");
         };
-        return MercadoPagoCheckoutConfig.builder().paymentMethod(MercadoPagoCheckoutConfig.PaymentMethod.builder()
-                .excludedTypes(excluded)
-                .maxInstallments(method == GiftPaymentMethod.CREDIT_CARD ? 12 : null)
-                .build()).build();
+        if (excludeWallet) {
+            excluded = new ArrayList<>(excluded);
+            excluded.add("wallet");
+        }
+        var paymentMethod = MercadoPagoCheckoutConfig.PaymentMethod.builder().excludedTypes(excluded);
+        if (method == GiftPaymentMethod.CREDIT_CARD) {
+            paymentMethod.maxInstallments(12);
+            if (interestFreeInstallments > 1) {
+                paymentMethod.installments(MercadoPagoCheckoutConfig.Installments.builder()
+                        .interestFree(MercadoPagoCheckoutConfig.InstallmentRange.builder()
+                                .type("range")
+                                .values(List.of(2, interestFreeInstallments))
+                                .build())
+                        .build());
+            }
+        }
+        return MercadoPagoCheckoutConfig.builder().paymentMethod(paymentMethod.build()).build();
     }
 
     private boolean isBrazilianCheckoutUrl(URI url) {

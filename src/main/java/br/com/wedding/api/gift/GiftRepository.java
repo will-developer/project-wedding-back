@@ -26,6 +26,13 @@ public interface GiftRepository extends JpaRepository<Gift, UUID> {
             """)
     int reserveOne(UUID id, UUID eventId);
 
+    @Modifying
+    @Query("""
+            update Gift g set g.availableQuantity = g.availableQuantity + :quantity
+            where g.id = :id and g.availableQuantity + :quantity <= g.totalQuantity
+            """)
+    int restoreStock(UUID id, int quantity);
+
     long countByCategoryIdAndEventId(UUID categoryId, UUID eventId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)

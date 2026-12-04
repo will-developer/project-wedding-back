@@ -1,6 +1,5 @@
 package br.com.wedding.api.gift.order;
 
-import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class GiftCheckoutReservationService {
 
-    private static final Duration RESERVATION_DURATION = Duration.ofDays(1);
+    private static final Duration RESERVATION_DURATION = Duration.ofHours(1);
 
     private final InviteGroupRepository groups;
     private final GiftRepository gifts;
@@ -35,11 +34,14 @@ class GiftCheckoutReservationService {
     private final GiftCheckoutPricing pricing;
     private final Clock clock;
 
-    @Transactional(readOnly = true)
-    public GiftCheckoutQuotesResponse quotes(GuestIdentity identity, UUID giftId, boolean checkoutConfigured) {
+    public void requireInvitation(GuestIdentity identity) {
         if (!groups.existsByIdAndEventId(identity.getGroupId(), identity.getEventId())) {
             throw new BadCredentialsException("Invalid invitation session.");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public GiftCheckoutQuotesResponse quotes(GuestIdentity identity, UUID giftId, boolean checkoutConfigured) {
         Gift gift = findActiveGift(giftId, identity.getEventId());
         return GiftCheckoutQuotesResponse.builder()
                 .available(gift.getAvailableQuantity() > 0)
@@ -48,7 +50,7 @@ class GiftCheckoutReservationService {
     }
 
     @Transactional
-    public ReservedGiftCheckout reserve(GuestIdentity identity, UUID requestId, CreateGiftCheckoutRequest request) {
+    public UUID reserve(GuestIdentity identity, UUID requestId, CreateGiftCheckoutRequest request) {
         UUID groupId = identity.getGroupId();
         UUID eventId = identity.getEventId();
         UUID giftId = request.getGiftId();
@@ -67,8 +69,7 @@ class GiftCheckoutReservationService {
                 throw new GiftCheckoutConflictException("This checkout request has expired.");
             }
 
-            Payment payment = payments.findFirstByOrderIdOrderByCreatedAtDescIdDesc(order.getId()).orElseThrow();
-            return toReservation(order, item, payment);
+            return order.getId();
         }
 
         int reserved = gifts.reserveOne(giftId, eventId);
@@ -83,25 +84,12 @@ class GiftCheckoutReservationService {
         }
         GiftOrder newOrder = orders.save(new GiftOrder(groupId, requestId, giftId, gift.getName(), quote,
                 now, now.plus(RESERVATION_DURATION)));
-        Payment payment = payments.save(new Payment(newOrder, now));
-        return toReservation(newOrder, newOrder.getItems().getFirst(), payment);
+        payments.save(new Payment(newOrder, now));
+        return newOrder.getId();
     }
 
     private Gift findActiveGift(UUID giftId, UUID eventId) {
         return gifts.findByIdAndEventId(giftId, eventId).filter(Gift::isActive).orElseThrow(GiftNotFoundException::new);
     }
 
-    private ReservedGiftCheckout toReservation(GiftOrder order, GiftOrderItem item, Payment payment) {
-        String checkoutUrl = payment.getCheckoutUrl();
-        return ReservedGiftCheckout.builder()
-                .orderId(order.getId())
-                .paymentId(payment.getId())
-                .giftName(item.getGiftName())
-                .amount(order.getTotalAmount())
-                .method(order.getPaymentMethod())
-                .status(order.getStatus())
-                .expiresAt(order.getExpiresAt())
-                .checkoutUrl(checkoutUrl == null ? null : URI.create(checkoutUrl))
-                .build();
-    }
 }

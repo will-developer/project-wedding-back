@@ -17,7 +17,9 @@ public class MercadoPagoConfig {
     @Bean
     public MercadoPagoCheckoutClient mercadoPagoCheckoutClient(
             @Value("${app.mercado-pago.base-url}") URI baseUrl,
-            @Value("${app.mercado-pago.access-token}") String accessToken) {
+            @Value("${app.mercado-pago.access-token}") String accessToken,
+            @Value("${app.mercado-pago.exclude-wallet}") boolean excludeWallet,
+            @Value("${app.mercado-pago.credit-card-interest-free-installments}") int interestFreeInstallments) {
         if (!"https".equalsIgnoreCase(baseUrl.getScheme()) || baseUrl.getHost() == null
                 || baseUrl.getUserInfo() != null || baseUrl.getQuery() != null || baseUrl.getFragment() != null) {
             throw new IllegalArgumentException("Mercado Pago base URL must be an HTTPS endpoint.");
@@ -32,6 +34,6 @@ public class MercadoPagoConfig {
                 .baseUrl(baseUrl.toString())
                 .requestFactory(requestFactory)
                 .build();
-        return new MercadoPagoCheckoutClient(restClient, accessToken);
+        return new MercadoPagoCheckoutClient(restClient, accessToken, excludeWallet, interestFreeInstallments);
     }
 }

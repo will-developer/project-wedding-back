@@ -45,4 +45,9 @@ class Payment {
         this.gateway = "MERCADO_PAGO";
         this.createdAt = createdAt;
     }
+
+    void attachCheckout(String gatewayOrderId, String checkoutUrl) {
+        this.gatewayOrderId = gatewayOrderId;
+        this.checkoutUrl = checkoutUrl;
+    }
 }
