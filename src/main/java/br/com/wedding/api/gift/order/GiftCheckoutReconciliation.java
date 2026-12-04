@@ -1,9 +1,7 @@
 package br.com.wedding.api.gift.order;
 
-import static java.util.stream.Collectors.toMap;
-
 import java.time.Clock;
-import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import br.com.wedding.api.payment.mercadopago.MercadoPagoCheckoutClient;
@@ -30,9 +28,8 @@ public class GiftCheckoutReconciliation {
         reconcile(eventId, giftId, null);
     }
 
-    public Map<UUID, Long> receivedQuantities(UUID eventId) {
-        return orders.sumPaidItems(eventId).stream()
-                .collect(toMap(GiftOrderRepository.ReceivedQuantity::getGiftId, GiftOrderRepository.ReceivedQuantity::getQuantity));
+    public Set<UUID> receivedGiftIds(UUID eventId) {
+        return orders.findPaidGiftIds(eventId);
     }
 
     private void reconcile(UUID eventId, UUID giftId, UUID priorityGroupId) {

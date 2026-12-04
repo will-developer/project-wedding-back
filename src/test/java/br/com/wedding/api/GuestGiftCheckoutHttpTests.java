@@ -50,6 +50,8 @@ import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderResponse;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -222,9 +224,10 @@ class GuestGiftCheckoutHttpTests {
         assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isZero();
     }
 
-    @Test
-    void reconcilesApprovedOrderAndListsTheGiftAsReceived() throws Exception {
-        Gift gift = saveGift(true, 1);
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void reconcilesApprovedOrderAndListsTheGiftAsReceived(int quantity) throws Exception {
+        Gift gift = saveGift(true, quantity);
         MercadoPagoOrderResponse remote = openGift(gift);
         remote.setStatus("processed");
         remote.setStatusDetail("accredited");
@@ -233,9 +236,9 @@ class GuestGiftCheckoutHttpTests {
                 + "where id not in (select order_id from gift_order_item where gift_id = ?)", gift.getId());
 
         mvc.perform(get("/api/guest/gifts").with(authentication(guest))).andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.id == '" + gift.getId() + "')].received").value(true));
+                .andExpect(jsonPath("$[?(@.id == '" + gift.getId() + "')].received").value(true))
+                .andExpect(jsonPath("$[?(@.id == '" + gift.getId() + "')].availableQuantity").value(quantity - 1));
         assertThat(localStatus(gift)).isEqualTo("PAID");
-        assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isZero();
     }
 
     @Test
@@ -294,6 +297,8 @@ class GuestGiftCheckoutHttpTests {
         notifyOrder(remote.getId()).andExpect(status().isOk());
         assertThat(localStatus(gift)).isEqualTo("REFUNDED");
         assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isEqualTo(1);
+        mvc.perform(get("/api/guest/gifts").with(authentication(guest))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '" + gift.getId() + "')].received").value(false));
     }
 
     @Test

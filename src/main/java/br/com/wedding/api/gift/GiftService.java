@@ -2,9 +2,9 @@ package br.com.wedding.api.gift;
 
 import static org.springframework.util.StringUtils.hasText;
 
-import java.util.UUID;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
@@ -42,7 +42,7 @@ public class GiftService {
         }
         UUID eventId = identity.getEventId();
         checkout.reconcileDue(eventId, identity.getGroupId());
-        Map<UUID, Long> received = checkout.receivedQuantities(eventId);
+        Set<UUID> received = checkout.receivedGiftIds(eventId);
         return gifts.findAllByEventIdAndActiveTrueOrderByNameAscIdAsc(eventId).stream()
                 .map(gift -> GuestGiftResponse.builder()
                         .id(gift.getId())
@@ -52,7 +52,7 @@ public class GiftService {
                         .imageUrl(gift.getImageUrl())
                         .price(gift.getPrice())
                         .availableQuantity(gift.getAvailableQuantity())
-                        .received(received.getOrDefault(gift.getId(), 0L) == gift.getTotalQuantity().longValue())
+                        .received(received.contains(gift.getId()))
                         .build())
                 .toList();
     }

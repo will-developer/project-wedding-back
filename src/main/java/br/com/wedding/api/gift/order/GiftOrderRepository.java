@@ -3,6 +3,7 @@ package br.com.wedding.api.gift.order;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
@@ -35,15 +36,9 @@ interface GiftOrderRepository extends JpaRepository<GiftOrder, UUID> {
     List<UUID> findDueOrders(UUID eventId, UUID giftId, UUID priorityGroupId, Instant now, Pageable page);
 
     @Query("""
-            select i.giftId as giftId, sum(i.quantity) as quantity from GiftOrderItem i
+            select distinct i.giftId from GiftOrderItem i
             where i.order.status = br.com.wedding.api.gift.order.GiftOrderStatus.PAID
                 and i.order.groupId in (select g.id from InviteGroup g where g.event.id = :eventId)
-            group by i.giftId
             """)
-    List<ReceivedQuantity> sumPaidItems(UUID eventId);
-
-    interface ReceivedQuantity {
-        UUID getGiftId();
-        long getQuantity();
-    }
+    Set<UUID> findPaidGiftIds(UUID eventId);
 }
