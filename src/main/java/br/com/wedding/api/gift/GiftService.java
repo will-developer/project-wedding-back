@@ -4,6 +4,7 @@ import static org.springframework.util.StringUtils.hasText;
 
 import java.util.UUID;
 import java.util.List;
+import java.util.Map;
 
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
@@ -17,6 +18,7 @@ import br.com.wedding.api.gift.dto.CreateGiftRequest;
 import br.com.wedding.api.gift.dto.GiftResponse;
 import br.com.wedding.api.gift.dto.GuestGiftResponse;
 import br.com.wedding.api.gift.dto.UpdateGiftRequest;
+import br.com.wedding.api.gift.order.GiftCheckoutReconciliation;
 import br.com.wedding.api.guest.InviteGroupRepository;
 import br.com.wedding.api.guest.access.GuestIdentity;
 import lombok.RequiredArgsConstructor;
@@ -32,13 +34,16 @@ public class GiftService {
     private final EventRepository events;
     private final InviteGroupRepository groups;
     private final GiftCategoryRepository categories;
+    private final GiftCheckoutReconciliation checkout;
 
-    @Transactional(readOnly = true)
     public List<GuestGiftResponse> listForGuest(GuestIdentity identity) {
         if (!groups.existsByIdAndEventId(identity.getGroupId(), identity.getEventId())) {
             throw new BadCredentialsException("Invalid invitation session.");
         }
-        return gifts.findAllByEventIdAndActiveTrueOrderByNameAscIdAsc(identity.getEventId()).stream()
+        UUID eventId = identity.getEventId();
+        checkout.reconcileDue(eventId, identity.getGroupId());
+        Map<UUID, Long> received = checkout.receivedQuantities(eventId);
+        return gifts.findAllByEventIdAndActiveTrueOrderByNameAscIdAsc(eventId).stream()
                 .map(gift -> GuestGiftResponse.builder()
                         .id(gift.getId())
                         .category(toCategoryResponse(gift.getCategory()))
@@ -47,15 +52,16 @@ public class GiftService {
                         .imageUrl(gift.getImageUrl())
                         .price(gift.getPrice())
                         .availableQuantity(gift.getAvailableQuantity())
+                        .received(received.getOrDefault(gift.getId(), 0L) == gift.getTotalQuantity().longValue())
                         .build())
                 .toList();
     }
 
-    @Transactional(readOnly = true)
     public List<GiftResponse> list(UUID eventId) {
         if (!events.existsById(eventId)) {
             throw new EventNotFoundException();
         }
+        checkout.reconcileDue(eventId, null);
         return gifts.findAllByEventIdOrderByNameAscIdAsc(eventId).stream()
                 .map(this::toResponse)
                 .toList();

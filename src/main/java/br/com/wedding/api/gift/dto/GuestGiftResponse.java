@@ -24,4 +24,6 @@ public class GuestGiftResponse {
     private final BigDecimal price;
 
     private final Integer availableQuantity;
+
+    private final boolean received;
 }

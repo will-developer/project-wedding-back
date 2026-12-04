@@ -52,6 +52,8 @@ class GiftOrder {
     @Column(nullable = false)
     private Instant createdAt;
 
+    private Instant nextReconcileAt;
+
     @OneToMany(mappedBy = "order", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<GiftOrderItem> items;
 
@@ -67,5 +69,21 @@ class GiftOrder {
         this.expiresAt = expiresAt;
         this.items = new ArrayList<>();
         this.items.add(new GiftOrderItem(this, giftId, giftName, quote.getGiftAmount()));
+    }
+
+    void markPaid() {
+        status = GiftOrderStatus.PAID;
+    }
+
+    void markCanceled() {
+        status = GiftOrderStatus.CANCELED;
+    }
+
+    void markRefunded() {
+        status = GiftOrderStatus.REFUNDED;
+    }
+
+    void deferReconciliationUntil(Instant nextAttempt) {
+        nextReconcileAt = nextAttempt;
     }
 }

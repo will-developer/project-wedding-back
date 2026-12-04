@@ -22,6 +22,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
@@ -94,7 +95,8 @@ public class SecurityConfig {
             SecurityContextRepository contexts, CsrfTokenRepository tokens, GuestLoginFilter guestLoginFilter) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                .csrf(csrf -> csrf.csrfTokenRepository(tokens))
+                .csrf(csrf -> csrf.csrfTokenRepository(tokens).ignoringRequestMatchers(
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/webhooks/mercado-pago")))
                 .securityContext(context -> context.securityContextRepository(contexts))
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
@@ -102,6 +104,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/hello-world", "/actuator/health").permitAll()
                         .requestMatchers("/api/auth/csrf", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/guest/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/webhooks/mercado-pago").permitAll()
                         .requestMatchers("/api/auth/me", "/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/guest/**").hasRole("GUEST")
                         .anyRequest().denyAll())

@@ -1,6 +1,5 @@
 package br.com.wedding.api.gift.order;
 
-import java.net.URI;
 import java.util.UUID;
 
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCheckoutUnavailableException;
@@ -9,7 +8,6 @@ import br.com.wedding.api.gift.order.dto.GiftCheckoutQuotesResponse;
 import br.com.wedding.api.gift.order.dto.GiftCheckoutResponse;
 import br.com.wedding.api.guest.access.GuestIdentity;
 import br.com.wedding.api.payment.mercadopago.MercadoPagoCheckoutClient;
-import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -18,10 +16,13 @@ import org.springframework.stereotype.Service;
 class GiftCheckoutService {
 
     private final GiftCheckoutReservationService reservations;
-    private final PaymentRepository payments;
+    private final GiftCheckoutLifecycleService lifecycle;
+    private final GiftCheckoutReconciliation reconciliation;
     private final MercadoPagoCheckoutClient mercadoPago;
 
     public GiftCheckoutQuotesResponse quotes(GuestIdentity identity, UUID giftId) {
+        reservations.requireInvitation(identity);
+        reconciliation.reconcileExpired(identity.getEventId(), giftId);
         return reservations.quotes(identity, giftId, mercadoPago.isConfigured());
     }
 
@@ -29,31 +30,9 @@ class GiftCheckoutService {
         if (!mercadoPago.isConfigured()) {
             throw new GiftCheckoutUnavailableException();
         }
-        ReservedGiftCheckout checkout = reservations.reserve(identity, requestId, request);
-        URI checkoutUrl = checkout.getCheckoutUrl();
-        if (checkoutUrl == null) {
-            checkoutUrl = createGatewayCheckout(checkout);
-        }
-
-        return GiftCheckoutResponse.builder()
-                .orderId(checkout.getOrderId())
-                .checkoutUrl(checkoutUrl)
-                .status(checkout.getStatus())
-                .expiresAt(checkout.getExpiresAt())
-                .build();
-    }
-
-    private URI createGatewayCheckout(ReservedGiftCheckout checkout) {
-        UUID paymentId = checkout.getPaymentId();
-        MercadoPagoOrderResponse result = mercadoPago.createCheckout(
-                paymentId, checkout.getGiftName(), checkout.getAmount(), checkout.getMethod());
-        URI url = result.getCheckoutUrl();
-        if (payments.attachCheckout(paymentId, result.getId(), url.toASCIIString()) == 1) {
-            return url;
-        }
-        return payments.findById(paymentId)
-                .map(Payment::getCheckoutUrl)
-                .map(URI::create)
-                .orElseThrow(GiftCheckoutUnavailableException::new);
+        reservations.requireInvitation(identity);
+        reconciliation.reconcileExpired(identity.getEventId(), request.getGiftId());
+        UUID orderId = reservations.reserve(identity, requestId, request);
+        return lifecycle.open(orderId);
     }
 }
