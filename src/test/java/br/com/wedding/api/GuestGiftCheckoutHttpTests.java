@@ -161,6 +161,33 @@ class GuestGiftCheckoutHttpTests {
     }
 
     @Test
+    void attributesCheckoutOnlyToMembersOfTheSignedInFamily() throws Exception {
+        Gift gift = saveGift(true, 1);
+        UUID key = UUID.randomUUID();
+        UUID groupId = ((GuestIdentity) guest.getPrincipal()).getGroupId();
+        UUID donorId = UUID.randomUUID();
+        UUID foreignDonorId = UUID.randomUUID();
+        InviteGroup other = groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
+                .groupName("Other family").inviteCode("R7T8Y9").createdAt(Instant.now()).build());
+        jdbc.update("insert into guest (id, group_id, name, is_child, rsvp_status) values (?, ?, ?, false, 'pending')",
+                donorId, groupId, "Donor");
+        jdbc.update("insert into guest (id, group_id, name, is_child, rsvp_status) values (?, ?, ?, false, 'pending')",
+                foreignDonorId, other.getId(), "Other donor");
+        when(mercadoPago.isConfigured()).thenReturn(true);
+        when(mercadoPago.createCheckout(any(UUID.class), eq(gift.getName()), eq(CARD_TOTAL), eq(GiftPaymentMethod.CREDIT_CARD)))
+                .thenReturn(gatewayOrder());
+
+        checkout(gift.getId(), key, foreignDonorId).andExpect(status().isNotFound());
+        assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isEqualTo(1);
+        checkout(gift.getId(), key, donorId).andExpect(status().isCreated());
+        checkout(gift.getId(), key, donorId).andExpect(status().isCreated());
+        checkout(gift.getId(), key).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("select donor_guest_id from gift_order where group_id = ? and request_id = ?",
+                UUID.class, groupId, key)).isEqualTo(donorId);
+        verify(mercadoPago).createCheckout(any(UUID.class), eq(gift.getName()), eq(CARD_TOTAL), eq(GiftPaymentMethod.CREDIT_CARD));
+    }
+
+    @Test
     void retriesProviderFailureWithSamePaymentReference() throws Exception {
         Gift gift = saveGift(true, 2);
         UUID key = UUID.randomUUID();
@@ -427,8 +454,13 @@ class GuestGiftCheckoutHttpTests {
     }
 
     private ResultActions checkout(UUID giftId, UUID key) throws Exception {
+        return checkout(giftId, key, null);
+    }
+
+    private ResultActions checkout(UUID giftId, UUID key, UUID donorId) throws Exception {
+        String request = donorId == null ? body(giftId) : body(giftId).replace("}", ",\"donorGuestId\":\"" + donorId + "\"}");
         return mvc.perform(post(ROUTE).with(authentication(guest)).with(csrf())
-                .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body(giftId)));
+                .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(request));
     }
 
     private String body(UUID giftId) {

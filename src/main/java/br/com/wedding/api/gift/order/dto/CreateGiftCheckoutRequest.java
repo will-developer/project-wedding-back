@@ -24,4 +24,6 @@ public class CreateGiftCheckoutRequest {
     @DecimalMin("0.01")
     @Digits(integer = 12, fraction = 2)
     private BigDecimal expectedTotal;
+
+    private UUID donorGuestId;
 }
