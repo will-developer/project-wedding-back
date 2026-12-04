@@ -62,5 +62,6 @@ public class AdminFamiliesResponse {
         private final BigDecimal amount;
         private final OffsetDateTime createdAt;
         private final String gatewayOrderId;
+        private final String donorName;
     }
 }

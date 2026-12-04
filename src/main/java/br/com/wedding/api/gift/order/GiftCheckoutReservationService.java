@@ -5,16 +5,19 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCheckoutConflictException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.GuestNotFoundException;
 import br.com.wedding.api.gift.Gift;
 import br.com.wedding.api.gift.GiftRepository;
 import br.com.wedding.api.gift.order.dto.CreateGiftCheckoutRequest;
 import br.com.wedding.api.gift.order.dto.GiftCheckoutQuote;
 import br.com.wedding.api.gift.order.dto.GiftCheckoutQuotesResponse;
 import br.com.wedding.api.guest.InviteGroupRepository;
+import br.com.wedding.api.guest.GuestRepository;
 import br.com.wedding.api.guest.access.GuestIdentity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -28,6 +31,7 @@ class GiftCheckoutReservationService {
     private static final Duration RESERVATION_DURATION = Duration.ofHours(1);
 
     private final InviteGroupRepository groups;
+    private final GuestRepository guests;
     private final GiftRepository gifts;
     private final GiftOrderRepository orders;
     private final PaymentRepository payments;
@@ -54,6 +58,7 @@ class GiftCheckoutReservationService {
         UUID groupId = identity.getGroupId();
         UUID eventId = identity.getEventId();
         UUID giftId = request.getGiftId();
+        UUID donorGuestId = request.getDonorGuestId();
         groups.lockByIdAndEventId(groupId, eventId)
                 .orElseThrow(() -> new BadCredentialsException("Invalid invitation session."));
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -62,7 +67,8 @@ class GiftCheckoutReservationService {
         if (order != null) {
             GiftOrderItem item = order.getItems().getFirst();
             if (!item.getGiftId().equals(giftId) || order.getPaymentMethod() != request.getMethod()
-                    || order.getTotalAmount().compareTo(request.getExpectedTotal()) != 0) {
+                    || order.getTotalAmount().compareTo(request.getExpectedTotal()) != 0
+                    || !Objects.equals(order.getDonorGuestId(), donorGuestId)) {
                 throw new GiftCheckoutConflictException("This checkout request already belongs to a different quote.");
             }
             if (!now.isBefore(order.getExpiresAt())) {
@@ -70,6 +76,11 @@ class GiftCheckoutReservationService {
             }
 
             return order.getId();
+        }
+
+        if (donorGuestId != null) {
+            guests.findByIdAndGroupIdAndGroupEventId(donorGuestId, groupId, eventId)
+                    .orElseThrow(GuestNotFoundException::new);
         }
 
         int reserved = gifts.reserveOne(giftId, eventId);
@@ -82,7 +93,7 @@ class GiftCheckoutReservationService {
         if (quote.getTotalAmount().compareTo(request.getExpectedTotal()) != 0) {
             throw new GiftCheckoutConflictException("The checkout price changed. Request a new quote.");
         }
-        GiftOrder newOrder = orders.save(new GiftOrder(groupId, requestId, giftId, gift.getName(), quote,
+        GiftOrder newOrder = orders.save(new GiftOrder(groupId, donorGuestId, requestId, giftId, gift.getName(), quote,
                 now, now.plus(RESERVATION_DURATION)));
         payments.save(new Payment(newOrder, now));
         return newOrder.getId();

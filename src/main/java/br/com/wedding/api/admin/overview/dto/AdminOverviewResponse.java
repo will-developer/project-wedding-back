@@ -41,6 +41,8 @@ public class AdminOverviewResponse {
         private final long familiesWithGift;
         private final long familiesWithPendingOrder;
         private final long paidOrders;
+        private final long identifiedDonors;
+        private final long paidOrdersWithoutDonor;
         private final long pendingOrders;
         private final long expiredReservations;
         private final long canceledOrders;

@@ -32,6 +32,8 @@ class GiftOrder {
     @Column(nullable = false)
     private UUID groupId;
 
+    private UUID donorGuestId;
+
     @Column(nullable = false)
     private UUID requestId;
 
@@ -57,10 +59,11 @@ class GiftOrder {
     @OneToMany(mappedBy = "order", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<GiftOrderItem> items;
 
-    GiftOrder(UUID groupId, UUID requestId, UUID giftId, String giftName, GiftCheckoutQuote quote,
+    GiftOrder(UUID groupId, UUID donorGuestId, UUID requestId, UUID giftId, String giftName, GiftCheckoutQuote quote,
             Instant now, Instant expiresAt) {
         this.id = UUID.randomUUID();
         this.groupId = groupId;
+        this.donorGuestId = donorGuestId;
         this.requestId = requestId;
         this.totalAmount = quote.getTotalAmount();
         this.paymentMethod = quote.getMethod();

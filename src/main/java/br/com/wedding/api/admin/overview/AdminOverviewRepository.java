@@ -107,6 +107,8 @@ class AdminOverviewRepository {
                         and not exists (select 1 from gift_order paid
                             where paid.group_id = o.group_id and paid.status = 'PAID')) as families_with_pending_order,
                     count(*) filter (where o.status = 'PAID') as paid_orders,
+                    count(distinct o.donor_guest_id) filter (where o.status = 'PAID') as identified_donors,
+                    count(*) filter (where o.status = 'PAID' and o.donor_guest_id is null) as paid_orders_without_donor,
                     count(*) filter (where o.status = 'AWAITING_PAYMENT') as pending_orders,
                     count(*) filter (where o.status = 'AWAITING_PAYMENT' and o.expires_at <= :now) as expired_reservations,
                     count(*) filter (where o.status = 'CANCELED') as canceled_orders,
@@ -173,8 +175,9 @@ class AdminOverviewRepository {
     List<OrderItem> orders(UUID groupId, int limit) {
         return jdbc.sql("""
                 select o.id, i.id as item_id, i.gift_name, i.quantity, o.status, o.payment_method as method,
-                    o.total_amount as amount, o.created_at, p.gateway_order_id
+                    o.total_amount as amount, o.created_at, p.gateway_order_id, donor.name as donor_name
                 from gift_order o join gift_order_item i on i.order_id = o.id
+                left join guest donor on donor.id = o.donor_guest_id and donor.group_id = o.group_id
                 left join lateral (
                     select gateway_order_id from payment where order_id = o.id
                     order by created_at desc, id desc limit 1

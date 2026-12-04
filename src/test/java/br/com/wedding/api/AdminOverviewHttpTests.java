@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.hamcrest.Matchers.hasItems;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -61,7 +62,7 @@ class AdminOverviewHttpTests {
         family = family(event, "Família Silva", "A1B2C3");
         var category = categories.saveAndFlush(new GiftCategory(UUID.randomUUID(), event, "Casa", 0));
         gift = gifts.saveAndFlush(Gift.builder().id(UUID.randomUUID()).event(event).category(category)
-                .name("Cafeteira").price(new BigDecimal("40.00")).totalQuantity(3)
+                 .name("Cafeteira").price(new BigDecimal("40.00")).totalQuantity(5)
                 .availableQuantity(0).active(true).build());
     }
 
@@ -79,11 +80,12 @@ class AdminOverviewHttpTests {
     @Test
     @WithMockUser(username = "overview-admin", roles = "ADMIN")
     void countsFamiliesWithoutMultiplyingOrdersByTheirMembers() throws Exception {
-        member(family, "Ana", false, RsvpStatus.CONFIRMED);
+        UUID donor = member(family, "Ana", false, RsvpStatus.CONFIRMED);
         member(family, "Bia", true, RsvpStatus.PENDING);
         var pendingFamily = family(event, "Família Andrade", "A4B5C6");
         family(event, "Família sem pedido", "D1E2F3");
-        order(family, "PAID", false);
+        order(family, "PAID", false, donor);
+        order(family, "PAID", false, donor);
         order(family, "PAID", false);
         order(family, "AWAITING_PAYMENT", false);
         order(pendingFamily, "AWAITING_PAYMENT", true);
@@ -97,8 +99,10 @@ class AdminOverviewHttpTests {
                 .andExpect(jsonPath("$.attendance.partialReplies").value(1))
                 .andExpect(jsonPath("$.contributions.familiesWithGift").value(1))
                 .andExpect(jsonPath("$.contributions.familiesWithPendingOrder").value(1))
-                .andExpect(jsonPath("$.contributions.paidOrders").value(2))
-                .andExpect(jsonPath("$.contributions.paidOrderAmount").value(80))
+                .andExpect(jsonPath("$.contributions.paidOrders").value(3))
+                .andExpect(jsonPath("$.contributions.identifiedDonors").value(1))
+                .andExpect(jsonPath("$.contributions.paidOrdersWithoutDonor").value(1))
+                .andExpect(jsonPath("$.contributions.paidOrderAmount").value(120))
                 .andExpect(jsonPath("$.contributions.expiredReservations").value(1))
                 .andExpect(jsonPath("$.inventory.reservedUnits").value(2))
                 .andExpect(jsonPath("$.lowStock[0].available").value(0))
@@ -108,13 +112,14 @@ class AdminOverviewHttpTests {
                         .param("size", "1").param("search", "silva"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.families[0].paidOrderAmount").value(80))
-                .andExpect(jsonPath("$.families[0].receivedUnits").value(2))
+                .andExpect(jsonPath("$.families[0].paidOrderAmount").value(120))
+                .andExpect(jsonPath("$.families[0].receivedUnits").value(3))
                 .andExpect(jsonPath("$.families[0].members").value(2));
 
         mvc.perform(get(route() + "/families/" + family.getId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.orders.length()").value(3))
+                .andExpect(jsonPath("$.orders.length()").value(4))
+                .andExpect(jsonPath("$.orders[*].donorName", hasItems("Ana")))
                 .andExpect(jsonPath("$.orders[0].checkoutUrl").doesNotExist())
                 .andExpect(jsonPath("$.members.length()").value(2));
 
@@ -140,19 +145,24 @@ class AdminOverviewHttpTests {
                 .groupName(name).inviteCode(code).createdAt(Instant.now()).build());
     }
 
-    private void member(InviteGroup owner, String name, boolean child, RsvpStatus status) {
-        guests.saveAndFlush(Guest.builder().id(UUID.randomUUID()).group(owner).name(name)
-                .child(child).rsvpStatus(status).build());
+    private UUID member(InviteGroup owner, String name, boolean child, RsvpStatus status) {
+        return guests.saveAndFlush(Guest.builder().id(UUID.randomUUID()).group(owner).name(name)
+                .child(child).rsvpStatus(status).build()).getId();
     }
 
     private void order(InviteGroup owner, String status, boolean expired) {
+        order(owner, status, expired, null);
+    }
+
+    private void order(InviteGroup owner, String status, boolean expired, UUID donorGuestId) {
         UUID id = UUID.randomUUID();
         OffsetDateTime created = OffsetDateTime.now().minusHours(2);
         jdbc.sql("""
-                insert into gift_order (id, group_id, request_id, total_amount, status, payment_method, created_at, expires_at)
-                values (:id, :groupId, :requestId, 40, :status, 'PIX', :created, :expires)
+                insert into gift_order (id, group_id, request_id, total_amount, status, payment_method, created_at, expires_at, donor_guest_id)
+                values (:id, :groupId, :requestId, 40, :status, 'PIX', :created, :expires, :donor)
                 """).param("id", id).param("groupId", owner.getId()).param("requestId", UUID.randomUUID())
                 .param("status", status).param("created", created)
+                .param("donor", donorGuestId)
                 .param("expires", expired ? created.plusHours(1) : created.plusHours(3)).update();
         jdbc.sql("""
                 insert into gift_order_item (id, order_id, gift_id, gift_name, quantity, unit_price)
