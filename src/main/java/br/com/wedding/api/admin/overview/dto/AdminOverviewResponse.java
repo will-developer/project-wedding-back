@@ -27,6 +27,8 @@ public class AdminOverviewResponse {
         private final long confirmed;
         private final long confirmedAdults;
         private final long confirmedChildren;
+        private final long suppliers;
+        private final long confirmedSuppliers;
         private final long pending;
         private final long declined;
         private final long expired;

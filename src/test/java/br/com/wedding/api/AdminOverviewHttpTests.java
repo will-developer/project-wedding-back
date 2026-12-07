@@ -1,6 +1,8 @@
 package br.com.wedding.api;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,8 +82,8 @@ class AdminOverviewHttpTests {
     @Test
     @WithMockUser(username = "overview-admin", roles = "ADMIN")
     void countsFamiliesWithoutMultiplyingOrdersByTheirMembers() throws Exception {
-        UUID donor = member(family, "Ana", false, RsvpStatus.CONFIRMED);
-        member(family, "Bia", true, RsvpStatus.PENDING);
+        UUID donor = member(family, "Ana", false, true, RsvpStatus.CONFIRMED);
+        member(family, "Bia", true, false, RsvpStatus.PENDING);
         var pendingFamily = family(event, "Família Andrade", "A4B5C6");
         family(event, "Família sem pedido", "D1E2F3");
         order(family, "PAID", false, donor);
@@ -95,6 +97,8 @@ class AdminOverviewHttpTests {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.attendance.invited").value(2))
+                .andExpect(jsonPath("$.attendance.suppliers").value(1))
+                .andExpect(jsonPath("$.attendance.confirmedSuppliers").value(1))
                 .andExpect(jsonPath("$.attendance.families").value(3))
                 .andExpect(jsonPath("$.attendance.partialReplies").value(1))
                 .andExpect(jsonPath("$.contributions.familiesWithGift").value(1))
@@ -109,24 +113,51 @@ class AdminOverviewHttpTests {
                 .andExpect(jsonPath("$.attention[0].familyId").value(pendingFamily.getId().toString()));
 
         mvc.perform(get(route() + "/families").param("gift", "RECEIVED").param("rsvp", "PENDING")
-                        .param("size", "1").param("search", "silva"))
+                        .param("size", "1").param("search", "silva").param("supplierOnly", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.families[0].paidOrderAmount").value(120))
                 .andExpect(jsonPath("$.families[0].receivedUnits").value(3))
+                .andExpect(jsonPath("$.families[0].suppliers").value(1))
                 .andExpect(jsonPath("$.families[0].members").value(2));
+
+        mvc.perform(get(route() + "/families").param("supplierOnly", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1));
 
         mvc.perform(get(route() + "/families/" + family.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.orders.length()").value(4))
                 .andExpect(jsonPath("$.orders[*].donorName", hasItems("Ana")))
                 .andExpect(jsonPath("$.orders[0].checkoutUrl").doesNotExist())
-                .andExpect(jsonPath("$.members.length()").value(2));
+                .andExpect(jsonPath("$.members.length()").value(2))
+                .andExpect(jsonPath("$.members[0].supplier").value(true))
+                .andExpect(jsonPath("$.members[1].supplier").value(false));
 
         mvc.perform(get(route() + "/families/" + UUID.randomUUID()))
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/events/" + UUID.randomUUID() + "/overview"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(username = "overview-admin", roles = "ADMIN")
+    void protectsGiftOrdersAndDonorAttributionWhenRemovingInvitations() throws Exception {
+        UUID donor = member(family, "Ana", false, true, RsvpStatus.CONFIRMED);
+        member(family, "Bia", false, false, RsvpStatus.PENDING);
+        order(family, "PAID", false, donor);
+        String adminEvent = "/api/admin/events/" + event.getId();
+
+        mvc.perform(delete(adminEvent + "/guests/" + donor).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVITE_GUEST_HAS_ORDERS"));
+        mvc.perform(delete(adminEvent + "/invite-groups/" + family.getId()).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVITE_GROUP_HAS_ORDERS"));
+        mvc.perform(get(route() + "/families/" + family.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members.length()").value(2))
+                .andExpect(jsonPath("$.orders[0].donorName").value("Ana"));
     }
 
     private String route() {
@@ -145,9 +176,9 @@ class AdminOverviewHttpTests {
                 .groupName(name).inviteCode(code).createdAt(Instant.now()).build());
     }
 
-    private UUID member(InviteGroup owner, String name, boolean child, RsvpStatus status) {
+    private UUID member(InviteGroup owner, String name, boolean child, boolean supplier, RsvpStatus status) {
         return guests.saveAndFlush(Guest.builder().id(UUID.randomUUID()).group(owner).name(name)
-                .child(child).rsvpStatus(status).build()).getId();
+                .child(child).supplier(supplier).rsvpStatus(status).build()).getId();
     }
 
     private void order(InviteGroup owner, String status, boolean expired) {

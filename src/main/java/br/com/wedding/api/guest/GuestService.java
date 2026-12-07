@@ -12,6 +12,7 @@ import br.com.wedding.api.guest.access.dto.GuestEventResponse;
 import br.com.wedding.api.guest.access.dto.GuestInvitationResponse;
 import br.com.wedding.api.guest.access.GuestIdentity;
 import br.com.wedding.api.guest.dto.GuestResponse;
+import br.com.wedding.api.guest.dto.AdminGuestResponse;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -62,25 +63,36 @@ public class GuestService {
             throw new RsvpDeadlinePassedException();
         }
 
-        return saveResponse(guest, attending, now);
+        saveResponse(guest, attending, now);
+        return toResponse(guest);
     }
 
     @Transactional
-    public GuestResponse respondAsAdmin(@NotNull UUID eventId, @NotNull UUID guestId, boolean attending) {
+    public AdminGuestResponse respondAsAdmin(@NotNull UUID eventId, @NotNull UUID guestId, boolean attending) {
         Guest guest = guests.findByIdAndGroupEventId(guestId, eventId)
                 .orElseThrow(GuestNotFoundException::new);
-        return saveResponse(guest, attending, clock.instant());
+        saveResponse(guest, attending, clock.instant());
+        return toAdminResponse(guest);
     }
 
-    private GuestResponse saveResponse(Guest guest, boolean attending, Instant now) {
+    private void saveResponse(Guest guest, boolean attending, Instant now) {
         RsvpStatus status = attending ? RsvpStatus.CONFIRMED : RsvpStatus.DECLINED;
         if (guest.getRsvpStatus() != status) {
             guest.setRsvpStatus(status);
             guest.setRespondedAt(now);
             guests.save(guest);
         }
+    }
 
-        return toResponse(guest);
+    AdminGuestResponse toAdminResponse(Guest guest) {
+        return AdminGuestResponse.builder()
+                .id(guest.getId())
+                .name(guest.getName())
+                .child(guest.isChild())
+                .supplier(guest.isSupplier())
+                .rsvpStatus(resolveRsvpStatus(guest).getDatabaseValue())
+                .respondedAt(guest.getRespondedAt())
+                .build();
     }
 
     public RsvpStatus resolveRsvpStatus(Guest guest) {

@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -48,7 +49,7 @@ class InviteGroupHttpTests {
               "groupName": "  Test family  ",
               "notes": "One adult and one child",
               "guests": [
-                {"name": "  Test adult  ", "isChild": false},
+                {"name": "  Test adult  ", "isChild": false, "isSupplier": true},
                 {"name": "Test child", "isChild": true}
               ]
             }
@@ -169,10 +170,72 @@ class InviteGroupHttpTests {
                 .andExpect(jsonPath("$.guests.length()").value(2))
                 .andExpect(jsonPath("$.guests[0].name").value("Test adult"))
                 .andExpect(jsonPath("$.guests[0].isChild").value(false))
+                .andExpect(jsonPath("$.guests[0].isSupplier").value(true))
                 .andExpect(jsonPath("$.guests[1].isChild").value(true))
-                .andExpect(jsonPath("$.guests[0].rsvpStatus").value("pending"));
+                .andExpect(jsonPath("$.guests[1].isSupplier").value(false))
+                .andExpect(jsonPath("$.guests[0].rsvpStatus").value("confirmed"))
+                .andExpect(jsonPath("$.guests[0].respondedAt").isNotEmpty())
+                .andExpect(jsonPath("$.guests[1].rsvpStatus").value("pending"));
         assertThat(groups.count()).isEqualTo(1);
         assertThat(guests.count()).isEqualTo(2);
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void createsSuppliersWithoutCodeAndKeepsTheirAttendanceEditable() throws Exception {
+        mvc.perform(post(ROUTE, eventId).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"groupName":"Fotografia","guests":[
+                                  {"name":"Ana","isChild":false,"isSupplier":true},
+                                  {"name":"Beatriz","isChild":false,"isSupplier":true}
+                                ]}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.inviteCode").doesNotExist())
+                .andExpect(jsonPath("$.guests[0].rsvpStatus").value("confirmed"))
+                .andExpect(jsonPath("$.guests[1].rsvpStatus").value("confirmed"));
+
+        var group = groups.findAllByEventIdOrderByGroupNameAscIdAsc(eventId).getFirst();
+        assertThat(group.getInviteCode()).isNull();
+        var member = guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId()).getFirst();
+        String guestRoute = "/api/admin/events/{eventId}/guests/{guestId}";
+        mvc.perform(put(guestRoute + "/rsvp", eventId, member.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"attending\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rsvpStatus").value("declined"));
+        mvc.perform(put(guestRoute + "/supplier", eventId, member.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isSupplier\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inviteCode").value(matchesPattern("[A-Z0-9]{6}")))
+                .andExpect(jsonPath("$.guests[0].rsvpStatus").value("declined"));
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void removesAnIndividualAndThenTheWholeGroup() throws Exception {
+        mvc.perform(post(ROUTE, eventId).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isCreated());
+        var group = groups.findAllByEventIdOrderByGroupNameAscIdAsc(eventId).getFirst();
+        var members = guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId());
+        String guestRoute = "/api/admin/events/{eventId}/guests/{guestId}";
+        mvc.perform(delete(guestRoute, eventId, members.getLast().getId())).andExpect(status().isForbidden());
+        mvc.perform(delete(guestRoute, UUID.randomUUID(), members.getLast().getId()).with(csrf()))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete(guestRoute, eventId, members.getLast().getId()).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guests.length()").value(1))
+                .andExpect(jsonPath("$.guests[0].isSupplier").value(true))
+                .andExpect(jsonPath("$.inviteCode").doesNotExist());
+        assertThat(guests.existsById(members.getLast().getId())).isFalse();
+        mvc.perform(delete(guestRoute, eventId, members.getFirst().getId()).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVITE_GROUP_LAST_MEMBER"));
+
+        mvc.perform(delete(ROUTE + "/{groupId}", eventId, group.getId()).with(csrf()))
+                .andExpect(status().isNoContent());
+        assertThat(groups.existsById(group.getId())).isFalse();
+        assertThat(guests.existsById(members.getFirst().getId())).isFalse();
     }
 
     @ParameterizedTest

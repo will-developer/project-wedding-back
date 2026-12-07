@@ -35,7 +35,7 @@ public class InviteGroup {
     @Column(name = "group_name", nullable = false, length = 160)
     private String groupName;
 
-    @Column(name = "invite_code", nullable = false, unique = true, length = 6)
+    @Column(name = "invite_code", unique = true, length = 6)
     private String inviteCode;
 
     @Column(columnDefinition = "text")
@@ -43,6 +43,10 @@ public class InviteGroup {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    void assignInviteCode(String code) {
+        this.inviteCode = code;
+    }
 
     void updateDetails(String groupName, String notes) {
         this.groupName = groupName;

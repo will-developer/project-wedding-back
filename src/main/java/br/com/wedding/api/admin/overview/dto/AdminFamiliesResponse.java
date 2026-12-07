@@ -23,6 +23,7 @@ public class AdminFamiliesResponse {
         private final UUID id;
         private final String name;
         private final long members;
+        private final long suppliers;
         private final long confirmed;
         private final long pending;
         private final long declined;
@@ -48,6 +49,7 @@ public class AdminFamiliesResponse {
         private final String name;
         private final String rsvpStatus;
         private final boolean child;
+        private final boolean supplier;
     }
 
     @Getter

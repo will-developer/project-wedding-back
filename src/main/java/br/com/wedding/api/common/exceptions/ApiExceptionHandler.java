@@ -6,6 +6,7 @@ import java.util.Map;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GuestNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteGroupNotFoundException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteRemovalConflictException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryChangedException;
@@ -52,6 +53,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(GuestNotFoundException.class)
     public ProblemDetail guestNotFound(GuestNotFoundException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(InviteRemovalConflictException.class)
+    public ProblemDetail inviteRemovalConflict(InviteRemovalConflictException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        problem.setProperty("code", exception.getCode());
+        return problem;
     }
 
     @ExceptionHandler(GiftNotFoundException.class)
