@@ -67,7 +67,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {"spring.flyway.enabled=true", "app.mercado-pago.pix-enabled=true",
-    "app.mercado-pago.pix-fee-percent=1",
+    "app.mercado-pago.pix-fee-percent=1", "app.mercado-pago.credit-card-interest-free-installments=0",
     "app.mercado-pago.credit-card-fee-percent=5", "app.mercado-pago.webhook-secret=checkout-test-secret"})
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -185,6 +185,21 @@ class GuestGiftCheckoutHttpTests {
         assertThat(jdbc.queryForObject("select donor_guest_id from gift_order where group_id = ? and request_id = ?",
                 UUID.class, groupId, key)).isEqualTo(donorId);
         verify(mercadoPago).createCheckout(any(UUID.class), eq(gift.getName()), eq(CARD_TOTAL), eq(GiftPaymentMethod.CREDIT_CARD));
+    }
+
+    @Test
+    void releasesStockAfterProviderRejectionAndAllowsANewAttempt() throws Exception {
+        Gift gift = saveGift(true, 1);
+        when(mercadoPago.isConfigured()).thenReturn(true);
+        when(mercadoPago.createCheckout(any(UUID.class), eq(gift.getName()), eq(CARD_TOTAL), eq(GiftPaymentMethod.CREDIT_CARD)))
+                .thenThrow(new MercadoPagoCheckoutException.Rejected())
+                .thenReturn(gatewayOrder());
+
+        checkout(gift.getId(), UUID.randomUUID()).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("checkout_rejected"));
+        assertThat(localStatus(gift)).isEqualTo("CANCELED");
+        assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isEqualTo(1);
+        checkout(gift.getId(), UUID.randomUUID()).andExpect(status().isCreated());
     }
 
     @Test

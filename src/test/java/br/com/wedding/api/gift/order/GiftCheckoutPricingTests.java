@@ -12,7 +12,7 @@ class GiftCheckoutPricingTests {
 
     @Test
     void quotesFinalTotalsAndPublishesInstallmentsOnlyForCreditCard() {
-        GiftCheckoutPricing pricing = new GiftCheckoutPricing(true, "0.99", "3.98", "8.61", 3);
+        GiftCheckoutPricing pricing = new GiftCheckoutPricing(true, "0.99", "0", "8.61", 3);
 
         GiftCheckoutQuote pix = pricing.quote(new BigDecimal("390.00"), GiftPaymentMethod.PIX);
         GiftCheckoutQuote card = pricing.quote(new BigDecimal("390.00"), GiftPaymentMethod.CREDIT_CARD);

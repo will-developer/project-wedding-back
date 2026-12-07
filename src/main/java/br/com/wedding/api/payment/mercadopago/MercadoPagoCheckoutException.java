@@ -2,22 +2,21 @@ package br.com.wedding.api.payment.mercadopago;
 
 import java.io.Serial;
 
-import lombok.Getter;
-
 public class MercadoPagoCheckoutException extends RuntimeException {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
-    @Getter
-    private final boolean rejected;
-
     public MercadoPagoCheckoutException(String message) {
-        this(message, false);
+        super(message);
     }
 
-    MercadoPagoCheckoutException(String message, boolean rejected) {
-        super(message);
-        this.rejected = rejected;
+    public static class Rejected extends MercadoPagoCheckoutException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        public Rejected() {
+            super("Mercado Pago rejected the checkout request with HTTP 400.");
+        }
     }
 }
