@@ -5,6 +5,7 @@ import java.util.UUID;
 import br.com.wedding.api.admin.overview.AdminOverviewService.GiftFilter;
 import br.com.wedding.api.admin.overview.AdminOverviewService.RsvpFilter;
 import br.com.wedding.api.admin.overview.dto.AdminFamiliesResponse;
+import br.com.wedding.api.admin.overview.dto.AdminOverviewReportResponse;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -43,5 +44,14 @@ public class AdminOverviewController {
     @GetMapping("/families/{familyId}")
     public ResponseEntity<AdminFamiliesResponse.Details> family(@PathVariable UUID eventId, @PathVariable UUID familyId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(overview.family(eventId, familyId));
+    }
+
+    @GetMapping("/report")
+    public ResponseEntity<AdminOverviewReportResponse> report(@PathVariable UUID eventId,
+            @RequestParam(defaultValue = "") @Size(max = 160) String search,
+            @RequestParam(defaultValue = "ALL") GiftFilter gift, @RequestParam(defaultValue = "ALL") RsvpFilter rsvp,
+            @RequestParam(defaultValue = "false") boolean supplierOnly) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(overview.report(eventId, search, gift, rsvp, supplierOnly));
     }
 }

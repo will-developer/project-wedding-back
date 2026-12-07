@@ -6,10 +6,11 @@ import java.util.List;
 import java.util.UUID;
 
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 
 @Getter
-@AllArgsConstructor
+@Builder
 public class AdminFamiliesResponse {
 
     private final List<Family> families;
@@ -30,12 +31,13 @@ public class AdminFamiliesResponse {
         private final long expired;
         private final long paidOrders;
         private final long pendingOrders;
+        private final long paidOrdersWithoutDonor;
         private final long receivedUnits;
         private final BigDecimal paidOrderAmount;
     }
 
     @Getter
-    @AllArgsConstructor
+    @Builder
     public static class Details {
         private final List<Member> members;
         private final List<OrderItem> orders;

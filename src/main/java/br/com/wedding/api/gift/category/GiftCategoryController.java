@@ -8,6 +8,7 @@ import br.com.wedding.api.gift.category.dto.GiftCategoryResponse;
 import br.com.wedding.api.gift.category.dto.GiftCategoryDeletionResponse;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,10 +24,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/admin/events/{eventId}/gift-categories")
+@RequiredArgsConstructor
 public class GiftCategoryController {
     private final GiftCategoryService categories;
-
-    public GiftCategoryController(GiftCategoryService categories) { this.categories = categories; }
 
     @GetMapping
     public ResponseEntity<List<GiftCategoryResponse>> list(@PathVariable UUID eventId) {

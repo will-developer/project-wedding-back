@@ -12,20 +12,16 @@ import br.com.wedding.api.gift.GiftRepository;
 import br.com.wedding.api.gift.category.dto.GiftCategoryRequest;
 import br.com.wedding.api.gift.category.dto.GiftCategoryResponse;
 import br.com.wedding.api.gift.category.dto.GiftCategoryDeletionResponse;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class GiftCategoryService {
     private final GiftCategoryRepository categories;
     private final EventRepository events;
     private final GiftRepository gifts;
-
-    public GiftCategoryService(GiftCategoryRepository categories, EventRepository events, GiftRepository gifts) {
-        this.categories = categories;
-        this.events = events;
-        this.gifts = gifts;
-    }
 
     @Transactional(readOnly = true)
     public List<GiftCategoryResponse> list(UUID eventId) {
