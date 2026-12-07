@@ -20,14 +20,12 @@ import br.com.wedding.api.guest.dto.InviteGroupResponse;
 import br.com.wedding.api.guest.dto.UpdateInviteGroupRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 @Service
 @Validated
-@RequiredArgsConstructor
 public class InviteGroupService {
 
     private final EventRepository events;
@@ -36,6 +34,16 @@ public class InviteGroupService {
     private final InviteCodeGenerator codeGenerator;
     private final GuestService guestService;
     private final Clock clock;
+
+    public InviteGroupService(EventRepository events, InviteGroupRepository groups, GuestRepository guests,
+            InviteCodeGenerator codeGenerator, GuestService guestService, Clock clock) {
+        this.events = events;
+        this.groups = groups;
+        this.guests = guests;
+        this.codeGenerator = codeGenerator;
+        this.guestService = guestService;
+        this.clock = clock;
+    }
 
     @Transactional(readOnly = true)
     public List<InviteGroupResponse> list(@NotNull UUID eventId) {
@@ -155,14 +163,9 @@ public class InviteGroupService {
     }
 
     private InviteGroupResponse toResponse(InviteGroup group, List<Guest> savedGuests) {
-        return InviteGroupResponse.builder()
-                .id(group.getId())
-                .eventId(group.getEvent().getId())
-                .groupName(group.getGroupName())
-                .inviteCode(savedGuests.stream().anyMatch(guest -> !guest.isSupplier()) ? group.getInviteCode() : null)
-                .notes(group.getNotes())
-                .createdAt(group.getCreatedAt())
-                .guests(savedGuests.stream().map(guestService::toAdminResponse).toList())
-                .build();
+        String inviteCode = savedGuests.stream().anyMatch(guest -> !guest.isSupplier()) ? group.getInviteCode() : null;
+        return new InviteGroupResponse(group.getId(), group.getEvent().getId(), group.getGroupName(),
+                inviteCode, group.getNotes(), group.getCreatedAt(),
+                savedGuests.stream().map(guestService::toAdminResponse).toList());
     }
 }

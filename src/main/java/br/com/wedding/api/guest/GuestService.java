@@ -14,7 +14,6 @@ import br.com.wedding.api.guest.access.GuestIdentity;
 import br.com.wedding.api.guest.dto.GuestResponse;
 import br.com.wedding.api.guest.dto.AdminGuestResponse;
 import jakarta.validation.constraints.NotNull;
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,12 +21,17 @@ import org.springframework.validation.annotation.Validated;
 
 @Service
 @Validated
-@RequiredArgsConstructor
 public class GuestService {
 
     private final GuestRepository guests;
     private final InviteGroupRepository groups;
     private final Clock clock;
+
+    public GuestService(GuestRepository guests, InviteGroupRepository groups, Clock clock) {
+        this.guests = guests;
+        this.groups = groups;
+        this.clock = clock;
+    }
 
     @Transactional(readOnly = true)
     public GuestInvitationResponse invitation(GuestIdentity identity) {
@@ -84,14 +88,8 @@ public class GuestService {
     }
 
     AdminGuestResponse toAdminResponse(Guest guest) {
-        return AdminGuestResponse.builder()
-                .id(guest.getId())
-                .name(guest.getName())
-                .child(guest.isChild())
-                .supplier(guest.isSupplier())
-                .rsvpStatus(resolveRsvpStatus(guest).getDatabaseValue())
-                .respondedAt(guest.getRespondedAt())
-                .build();
+        return new AdminGuestResponse(guest.getId(), guest.getName(), guest.isChild(), guest.isSupplier(),
+                resolveRsvpStatus(guest).getDatabaseValue(), guest.getRespondedAt());
     }
 
     public RsvpStatus resolveRsvpStatus(Guest guest) {

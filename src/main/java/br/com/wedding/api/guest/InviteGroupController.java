@@ -7,7 +7,6 @@ import br.com.wedding.api.guest.dto.CreateInviteGroupRequest;
 import br.com.wedding.api.guest.dto.InviteGroupResponse;
 import br.com.wedding.api.guest.dto.UpdateInviteGroupRequest;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,10 +20,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/admin/events/{eventId}/invite-groups")
-@RequiredArgsConstructor
 public class InviteGroupController {
 
     private final InviteGroupService inviteGroupService;
+
+    public InviteGroupController(InviteGroupService inviteGroupService) {
+        this.inviteGroupService = inviteGroupService;
+    }
 
     @GetMapping
     public ResponseEntity<List<InviteGroupResponse>> list(@PathVariable UUID eventId) {
