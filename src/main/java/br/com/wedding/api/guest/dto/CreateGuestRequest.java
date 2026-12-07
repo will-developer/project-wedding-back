@@ -16,4 +16,6 @@ public class CreateGuestRequest {
 
     @NotNull
     private Boolean isChild;
+
+    private Boolean isSupplier;
 }

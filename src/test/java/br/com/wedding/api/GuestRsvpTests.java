@@ -21,6 +21,7 @@ import br.com.wedding.api.guest.InviteGroupRepository;
 import br.com.wedding.api.guest.InviteGroupService;
 import br.com.wedding.api.guest.RsvpStatus;
 import br.com.wedding.api.guest.access.GuestIdentity;
+import br.com.wedding.api.guest.dto.AdminGuestResponse;
 import br.com.wedding.api.guest.dto.GuestResponse;
 import br.com.wedding.api.guest.GuestService;
 import jakarta.persistence.EntityManager;
@@ -176,7 +177,7 @@ class GuestRsvpTests {
         when(clock.instant()).thenReturn(Instant.parse(instant));
 
         GuestResponse guestView = service.invitation(identity).getGuests().getFirst();
-        GuestResponse adminView = inviteGroups.list(identity.getEventId()).stream()
+        AdminGuestResponse adminView = inviteGroups.list(identity.getEventId()).stream()
                 .flatMap(group -> group.getGuests().stream())
                 .filter(response -> response.getId().equals(guest.getId()))
                 .findFirst().orElseThrow();

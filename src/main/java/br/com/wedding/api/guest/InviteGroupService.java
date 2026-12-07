@@ -2,18 +2,19 @@ package br.com.wedding.api.guest;
 
 import static java.util.stream.Collectors.groupingBy;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.GuestNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteGroupNotFoundException;
 import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.guest.dto.CreateGuestRequest;
 import br.com.wedding.api.guest.dto.CreateInviteGroupRequest;
-import br.com.wedding.api.guest.dto.GuestResponse;
 import br.com.wedding.api.guest.dto.InviteGroupResponse;
 import br.com.wedding.api.guest.dto.UpdateInviteGroupRequest;
 import jakarta.validation.Valid;
@@ -33,6 +34,7 @@ public class InviteGroupService {
     private final GuestRepository guests;
     private final InviteCodeGenerator codeGenerator;
     private final GuestService guestService;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<InviteGroupResponse> list(@NotNull UUID eventId) {
@@ -59,7 +61,7 @@ public class InviteGroupService {
         Event event = events.findById(eventId).orElseThrow(EventNotFoundException::new);
         InviteGroup group = createGroup(event, request);
         List<Guest> newGuests = request.getGuests().stream()
-                .map(input -> toGuest(input, group))
+                .map(input -> toGuest(input, group, group.getCreatedAt()))
                 .toList();
         List<Guest> savedGuests = guests.saveAll(newGuests);
         guests.flush();
@@ -77,14 +79,38 @@ public class InviteGroupService {
         return toResponse(group, guests.findAllByGroupIdOrderByNameAscIdAsc(groupId));
     }
 
+    @Transactional
+    public InviteGroupResponse updateSupplier(@NotNull UUID eventId, @NotNull UUID guestId, boolean supplier) {
+        InviteGroup group = lockGroupForGuest(eventId, guestId);
+        List<Guest> members = guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId());
+        Guest guest = requireMember(members, guestId);
+        guest.setSupplier(supplier);
+        if (!supplier && group.getInviteCode() == null) {
+            group.assignInviteCode(generateAvailableCode());
+        }
+        return toResponse(group, members);
+    }
+
+    private InviteGroup lockGroupForGuest(UUID eventId, UUID guestId) {
+        UUID groupId = guests.findGroupIdByGuestAndEvent(guestId, eventId)
+                .orElseThrow(GuestNotFoundException::new);
+        return groups.lockByIdAndEventId(groupId, eventId).orElseThrow(GuestNotFoundException::new);
+    }
+
+    private Guest requireMember(List<Guest> members, UUID guestId) {
+        return members.stream().filter(member -> member.getId().equals(guestId)).findFirst()
+                .orElseThrow(GuestNotFoundException::new);
+    }
+
     private InviteGroup createGroup(Event event, CreateInviteGroupRequest request) {
+        boolean requiresInvite = request.getGuests().stream().anyMatch(input -> !Boolean.TRUE.equals(input.getIsSupplier()));
         InviteGroup group = InviteGroup.builder()
                 .id(UUID.randomUUID())
                 .event(event)
                 .groupName(request.getGroupName().strip())
-                .inviteCode(generateAvailableCode())
+                .inviteCode(requiresInvite ? generateAvailableCode() : null)
                 .notes(request.getNotes())
-                .createdAt(Instant.now())
+                .createdAt(clock.instant())
                 .build();
         return groups.saveAndFlush(group);
     }
@@ -97,23 +123,16 @@ public class InviteGroupService {
         return code;
     }
 
-    private Guest toGuest(CreateGuestRequest input, InviteGroup group) {
+    private Guest toGuest(CreateGuestRequest input, InviteGroup group, Instant createdAt) {
+        boolean supplier = Boolean.TRUE.equals(input.getIsSupplier());
         return Guest.builder()
                 .id(UUID.randomUUID())
                 .group(group)
                 .name(input.getName().strip())
                 .child(input.getIsChild())
-                .rsvpStatus(RsvpStatus.PENDING)
-                .build();
-    }
-
-    private GuestResponse toGuestResponse(Guest guest) {
-        return GuestResponse.builder()
-                .id(guest.getId())
-                .name(guest.getName())
-                .child(guest.isChild())
-                .rsvpStatus(guestService.resolveRsvpStatus(guest).getDatabaseValue())
-                .respondedAt(guest.getRespondedAt())
+                .supplier(supplier)
+                .rsvpStatus(supplier ? RsvpStatus.CONFIRMED : RsvpStatus.PENDING)
+                .respondedAt(supplier ? createdAt : null)
                 .build();
     }
 
@@ -122,10 +141,10 @@ public class InviteGroupService {
                 .id(group.getId())
                 .eventId(group.getEvent().getId())
                 .groupName(group.getGroupName())
-                .inviteCode(group.getInviteCode())
+                .inviteCode(savedGuests.stream().anyMatch(guest -> !guest.isSupplier()) ? group.getInviteCode() : null)
                 .notes(group.getNotes())
                 .createdAt(group.getCreatedAt())
-                .guests(savedGuests.stream().map(this::toGuestResponse).toList())
+                .guests(savedGuests.stream().map(guestService::toAdminResponse).toList())
                 .build();
     }
 }

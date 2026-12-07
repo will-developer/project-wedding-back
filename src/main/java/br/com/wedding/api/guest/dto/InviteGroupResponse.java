@@ -23,5 +23,5 @@ public class InviteGroupResponse {
 
     private final Instant createdAt;
 
-    private final List<GuestResponse> guests;
+    private final List<AdminGuestResponse> guests;
 }

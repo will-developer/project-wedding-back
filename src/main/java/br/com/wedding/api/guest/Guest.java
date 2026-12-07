@@ -19,9 +19,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.type.SqlTypes;
 
 @Entity
+@DynamicUpdate
 @Table(name = "guest")
 @Getter
 @Builder
@@ -41,6 +43,10 @@ public class Guest {
 
     @Column(name = "is_child", nullable = false)
     private boolean child;
+
+    @Column(name = "is_supplier", nullable = false)
+    @Setter
+    private boolean supplier;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)

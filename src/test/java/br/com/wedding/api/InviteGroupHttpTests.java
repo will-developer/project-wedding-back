@@ -48,7 +48,7 @@ class InviteGroupHttpTests {
               "groupName": "  Test family  ",
               "notes": "One adult and one child",
               "guests": [
-                {"name": "  Test adult  ", "isChild": false},
+                {"name": "  Test adult  ", "isChild": false, "isSupplier": true},
                 {"name": "Test child", "isChild": true}
               ]
             }
@@ -169,10 +169,44 @@ class InviteGroupHttpTests {
                 .andExpect(jsonPath("$.guests.length()").value(2))
                 .andExpect(jsonPath("$.guests[0].name").value("Test adult"))
                 .andExpect(jsonPath("$.guests[0].isChild").value(false))
+                .andExpect(jsonPath("$.guests[0].isSupplier").value(true))
                 .andExpect(jsonPath("$.guests[1].isChild").value(true))
-                .andExpect(jsonPath("$.guests[0].rsvpStatus").value("pending"));
+                .andExpect(jsonPath("$.guests[1].isSupplier").value(false))
+                .andExpect(jsonPath("$.guests[0].rsvpStatus").value("confirmed"))
+                .andExpect(jsonPath("$.guests[0].respondedAt").isNotEmpty())
+                .andExpect(jsonPath("$.guests[1].rsvpStatus").value("pending"));
         assertThat(groups.count()).isEqualTo(1);
         assertThat(guests.count()).isEqualTo(2);
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void createsSuppliersWithoutCodeAndKeepsTheirAttendanceEditable() throws Exception {
+        mvc.perform(post(ROUTE, eventId).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"groupName":"Fotografia","guests":[
+                                  {"name":"Ana","isChild":false,"isSupplier":true},
+                                  {"name":"Beatriz","isChild":false,"isSupplier":true}
+                                ]}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.inviteCode").doesNotExist())
+                .andExpect(jsonPath("$.guests[0].rsvpStatus").value("confirmed"))
+                .andExpect(jsonPath("$.guests[1].rsvpStatus").value("confirmed"));
+
+        var group = groups.findAllByEventIdOrderByGroupNameAscIdAsc(eventId).getFirst();
+        assertThat(group.getInviteCode()).isNull();
+        var member = guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId()).getFirst();
+        String guestRoute = "/api/admin/events/{eventId}/guests/{guestId}";
+        mvc.perform(put(guestRoute + "/rsvp", eventId, member.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"attending\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rsvpStatus").value("declined"));
+        mvc.perform(put(guestRoute + "/supplier", eventId, member.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isSupplier\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inviteCode").value(matchesPattern("[A-Z0-9]{6}")))
+                .andExpect(jsonPath("$.guests[0].rsvpStatus").value("declined"));
     }
 
     @ParameterizedTest

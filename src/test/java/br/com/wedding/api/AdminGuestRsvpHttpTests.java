@@ -53,6 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 class AdminGuestRsvpHttpTests {
 
     private static final String ROUTE = "/api/admin/events/{eventId}/guests/{guestId}/rsvp";
+    private static final String SUPPLIER_ROUTE = "/api/admin/events/{eventId}/guests/{guestId}/supplier";
     private static final Instant NOW = Instant.parse("2027-10-24T15:00:00Z");
     private static final Instant PREVIOUS_RESPONSE = Instant.parse("2027-10-23T15:00:00Z");
 
@@ -85,6 +86,41 @@ class AdminGuestRsvpHttpTests {
         InviteGroup family = saveGroup(event, "A1B2C3");
         guest = saveGuest(family, "Test child", true);
         otherGuest = saveGuest(family, "Other guest", false);
+    }
+
+    @Test
+    void changesSupplierWithoutChangingRsvpOrExposingTheFlagToGuests() throws Exception {
+        guest.setRsvpStatus(RsvpStatus.CONFIRMED);
+        guest.setRespondedAt(PREVIOUS_RESPONSE);
+        guests.flush();
+
+        mvc.perform(put(SUPPLIER_ROUTE, eventId, guest.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isSupplier\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guests[1].isSupplier").value(true))
+                .andExpect(jsonPath("$.guests[1].rsvpStatus").value("confirmed"))
+                .andExpect(jsonPath("$.guests[1].respondedAt").value(PREVIOUS_RESPONSE.toString()));
+
+        guests.flush();
+        entityManager.clear();
+        Guest saved = guests.findById(guest.getId()).orElseThrow();
+        assertThat(saved.isSupplier()).isTrue();
+        var guestSession = UsernamePasswordAuthenticationToken.authenticated(
+                new GuestIdentity(saved.getGroup().getId(), eventId), null, createAuthorityList("ROLE_GUEST"));
+        mvc.perform(get("/api/guest/invitation").with(authentication(guestSession)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guests[1].isSupplier").doesNotExist());
+        mvc.perform(put(SUPPLIER_ROUTE, eventId, guest.getId()).with(authentication(guestSession)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isSupplier\":false}"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(put(SUPPLIER_ROUTE, UUID.randomUUID(), guest.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isSupplier\":false}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(put(SUPPLIER_ROUTE, eventId, guest.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isSupplier\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guests[1].isSupplier").value(false));
     }
 
     @ParameterizedTest
