@@ -18,6 +18,8 @@ import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoCheckoutConfig;
 import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderItemRequest;
 import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderResponse;
 import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderSearchResponse;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -31,6 +33,7 @@ import tools.jackson.databind.JsonNode;
 public class MercadoPagoCheckoutClient {
 
     private static final String KEY_ALREADY_USED = "idempotency_key_already_used";
+    private static final String INVALID_INSTALLMENT_TYPE = "invalid installment_type";
     private static final Set<String> LOGGABLE_ERROR_CODES = Set.of(
             "unauthorized", "forbidden", "bad_request", "invalid_access_token", "required_properties",
             "order_items_total_amount_mismatch", "invalid_total_amount", "maximum_items", "unsupported_properties",
@@ -41,7 +44,6 @@ public class MercadoPagoCheckoutClient {
     private final RestClient client;
     private final String accessToken;
     private final boolean excludeWallet;
-    private final int interestFreeInstallments;
 
     public boolean isConfigured() {
         return !accessToken.isBlank();
@@ -75,11 +77,16 @@ public class MercadoPagoCheckoutClient {
         try {
             response = createOrRecover(order, reference);
         } catch (RestClientResponseException exception) {
-            log.warn("Mercado Pago checkout rejected: attempt={}, method={}, httpStatus={}, code={}",
-                    attemptId, method, exception.getStatusCode().value(), safeErrorCode(exception));
-            throw new MercadoPagoCheckoutException(
-                    "Mercado Pago order request failed with HTTP " + exception.getStatusCode().value() + ".",
-                    exception.getStatusCode().value() == 400);
+            var paymentMethod = order.getConfig().getPaymentMethod();
+            var providerError = safeError(exception);
+            log.warn("Mercado Pago checkout rejected: attempt={}, method={}, httpStatus={}, code={}, reason={}, providerRequestId={}, maxInstallments={}",
+                    attemptId, method, exception.getStatusCode().value(), providerError.getCode(), providerError.getReason(),
+                    safeRequestId(exception), paymentMethod.getMaxInstallments());
+            if (exception.getStatusCode().value() == 400) {
+                throw new MercadoPagoCheckoutException.Rejected();
+            }
+            throw new MercadoPagoCheckoutException("Mercado Pago order request failed with HTTP "
+                    + exception.getStatusCode().value() + ".");
         } catch (RestClientException exception) {
             Throwable cause = exception.getMostSpecificCause();
             log.warn("Mercado Pago checkout request failed: attempt={}, method={}, failure={}",
@@ -100,7 +107,7 @@ public class MercadoPagoCheckoutClient {
         try {
             return postOrder(order, reference);
         } catch (RestClientResponseException exception) {
-            if (exception.getStatusCode().value() != 409 || !KEY_ALREADY_USED.equals(safeErrorCode(exception))) {
+            if (exception.getStatusCode().value() != 409 || !KEY_ALREADY_USED.equals(safeError(exception).getCode())) {
                 throw exception;
             }
             MercadoPagoOrderResponse existing;
@@ -238,25 +245,39 @@ public class MercadoPagoCheckoutClient {
         return getOrder(gatewayOrderId);
     }
 
-    private String safeErrorCode(RestClientResponseException exception) {
+    private ProviderError safeError(RestClientResponseException exception) {
         try {
             JsonNode body = exception.getResponseBodyAs(JsonNode.class);
             if (body != null) {
                 for (JsonNode error : body.path("errors")) {
                     String code = error.path("code").asString("");
                     if (LOGGABLE_ERROR_CODES.contains(code)) {
-                        return code;
+                        String reason = error.path("message").asString("");
+                        return new ProviderError(code, INVALID_INSTALLMENT_TYPE.equals(reason) ? reason : null);
                     }
                 }
                 String code = body.path("code").asString(body.path("error").asString(""));
                 if (LOGGABLE_ERROR_CODES.contains(code)) {
-                    return code;
+                    return new ProviderError(code, null);
                 }
             }
         } catch (RestClientException | IllegalStateException ignored) {
-            // The status is still useful when the provider sends a non-JSON response.
+            // Preserve the HTTP status when the provider returns a non-JSON response.
         }
-        return "unavailable";
+        return new ProviderError("unavailable", null);
+    }
+
+    private String safeRequestId(RestClientResponseException exception) {
+        var headers = exception.getResponseHeaders();
+        String requestId = headers == null ? null : headers.getFirst("X-Request-Id");
+        return requestId != null && requestId.matches("[a-zA-Z0-9_-]{1,128}") ? requestId : null;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    private static final class ProviderError {
+        private final String code;
+        private final String reason;
     }
 
     private MercadoPagoCheckoutConfig paymentConfig(GiftPaymentMethod method) {
@@ -273,14 +294,6 @@ public class MercadoPagoCheckoutClient {
         var paymentMethod = MercadoPagoCheckoutConfig.PaymentMethod.builder().excludedTypes(excluded);
         if (method == GiftPaymentMethod.CREDIT_CARD) {
             paymentMethod.maxInstallments(12);
-            if (interestFreeInstallments > 1) {
-                paymentMethod.installments(MercadoPagoCheckoutConfig.Installments.builder()
-                        .interestFree(MercadoPagoCheckoutConfig.InstallmentRange.builder()
-                                .type("range")
-                                .values(List.of(2, interestFreeInstallments))
-                                .build())
-                        .build());
-            }
         }
         return MercadoPagoCheckoutConfig.builder().paymentMethod(paymentMethod.build()).build();
     }

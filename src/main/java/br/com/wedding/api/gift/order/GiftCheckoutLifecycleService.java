@@ -31,7 +31,7 @@ class GiftCheckoutLifecycleService {
     private final MercadoPagoCheckoutClient mercadoPago;
     private final Clock clock;
 
-    @Transactional(noRollbackFor = GiftCheckoutConflictException.class)
+    @Transactional(noRollbackFor = {GiftCheckoutConflictException.class, MercadoPagoCheckoutException.Rejected.class})
     public GiftCheckoutResponse open(UUID orderId) {
         GiftOrder order = orders.lockById(orderId).orElseThrow();
         if (order.getStatus() != GiftOrderStatus.AWAITING_PAYMENT || !clock.instant().isBefore(order.getExpiresAt())) {
@@ -44,12 +44,9 @@ class GiftCheckoutLifecycleService {
                         order.getItems().getFirst().getGiftName(), order.getTotalAmount(), order.getPaymentMethod());
                 payment.attachCheckout(remote.getId(), remote.getCheckoutUrl().toASCIIString());
                 order.deferReconciliationUntil(clock.instant());
-            } catch (MercadoPagoCheckoutException exception) {
-                if (!exception.isRejected()) {
-                    throw exception;
-                }
+            } catch (MercadoPagoCheckoutException.Rejected exception) {
                 closeAndRestore(order);
-                throw new GiftCheckoutConflictException("Mercado Pago rejected this checkout request.");
+                throw exception;
             }
         }
         return GiftCheckoutResponse.builder()

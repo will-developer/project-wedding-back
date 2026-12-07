@@ -24,23 +24,5 @@ public class MercadoPagoCheckoutConfig {
 
         @JsonProperty("max_installments")
         private final Integer maxInstallments;
-
-        private final Installments installments;
-    }
-
-    @Getter
-    @Builder
-    public static class Installments {
-
-        @JsonProperty("interest_free")
-        private final InstallmentRange interestFree;
-    }
-
-    @Getter
-    @Builder
-    public static class InstallmentRange {
-
-        private final String type;
-        private final List<Integer> values;
     }
 }

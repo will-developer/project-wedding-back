@@ -82,6 +82,14 @@ public class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
     }
 
+    @ExceptionHandler(MercadoPagoCheckoutException.Rejected.class)
+    public ProblemDetail giftCheckoutRejected() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+                "The checkout provider rejected the payment link request.");
+        problem.setProperty("code", "checkout_rejected");
+        return problem;
+    }
+
     @ExceptionHandler(MercadoPagoCheckoutException.class)
     public ProblemDetail giftCheckoutGatewayFailure() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,

@@ -49,7 +49,7 @@ class MercadoPagoCheckoutClientTests {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://api.mercadopago.com");
         server = MockRestServiceServer.bindTo(builder).build();
         restClient = builder.build();
-        checkout = new MercadoPagoCheckoutClient(restClient, "example-test-token", false, 0);
+        checkout = new MercadoPagoCheckoutClient(restClient, "example-test-token", false);
     }
 
     @Test
@@ -83,7 +83,7 @@ class MercadoPagoCheckoutClientTests {
 
     @Test
     void configuresCardCheckoutAndLeavesPixOut() {
-        var checkoutWithoutWallet = new MercadoPagoCheckoutClient(restClient, "example-test-token", true, 0);
+        var checkoutWithoutWallet = new MercadoPagoCheckoutClient(restClient, "example-test-token", true);
         server.expect(requestTo(ORDERS_URL))
                 .andExpect(jsonPath("$.config.payment_method.not_allowed_types").value(contains(
                         "bank_transfer", "debit_card", "prepaid_card", "ticket", "atm", "account_money", "digital_currency", "wallet")))
@@ -98,23 +98,24 @@ class MercadoPagoCheckoutClientTests {
     }
 
     @Test
-    void sendsInterestFreeRangeOnlyForCardWithoutReducingMaximumInstallments() {
-        var checkoutWithInterestFree = new MercadoPagoCheckoutClient(restClient, "example-test-token", false, 3);
+    void leavesTheInterestFreeOfferToTheSellerAccount() {
         server.expect(requestTo(ORDERS_URL))
+                .andExpect(jsonPath("$.total_amount").value("432.11"))
+                .andExpect(jsonPath("$.items[0].unit_price").value("432.11"))
                 .andExpect(jsonPath("$.config.payment_method.max_installments").value(12))
-                .andExpect(jsonPath("$.config.payment_method.installments.interest_free.type").value("range"))
-                .andExpect(jsonPath("$.config.payment_method.installments.interest_free.values").value(contains(2, 3)))
+                .andExpect(jsonPath("$.config.payment_method.installments").doesNotHaveJsonPath())
                 .andRespond(withSuccess("""
                         {"id":"ORDTST123","checkout_url":"%s"}
                         """.formatted(CHECKOUT_URL), MediaType.APPLICATION_JSON));
         server.expect(requestTo(ORDERS_URL))
+                .andExpect(jsonPath("$.config.payment_method.max_installments").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.config.payment_method.installments").doesNotExist())
                 .andRespond(withSuccess("""
                         {"id":"ORDTST124","checkout_url":"%s"}
                         """.formatted(CHECKOUT_URL), MediaType.APPLICATION_JSON));
 
-        checkoutWithInterestFree.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.CREDIT_CARD);
-        checkoutWithInterestFree.createCheckout(UUID.randomUUID(), "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.PIX);
+        checkout.createCheckout(ATTEMPT_ID, "Presente de teste", new BigDecimal("432.11"), GiftPaymentMethod.CREDIT_CARD);
+        checkout.createCheckout(UUID.randomUUID(), "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.PIX);
         server.verify();
     }
 
@@ -199,7 +200,7 @@ class MercadoPagoCheckoutClientTests {
 
     @Test
     void missingTokenDoesNotCallGateway() {
-        var unconfigured = new MercadoPagoCheckoutClient(restClient, "", false, 0);
+        var unconfigured = new MercadoPagoCheckoutClient(restClient, "", false);
         assertThatThrownBy(() -> unconfigured.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.PIX))
                 .isInstanceOf(IllegalStateException.class);
 
@@ -223,6 +224,17 @@ class MercadoPagoCheckoutClientTests {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("access token is not configured");
         }
+    }
+
+    @Test
+    void recognizesDefinitiveInstallmentRejection() {
+        server.expect(requestTo(ORDERS_URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST)
+                .body("""
+                        {"errors":[{"code":"bad_request","message":"invalid installment_type"}]}
+                        """).contentType(MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.CREDIT_CARD))
+                .isInstanceOf(MercadoPagoCheckoutException.Rejected.class);
+        server.verify();
     }
 
     @Test
