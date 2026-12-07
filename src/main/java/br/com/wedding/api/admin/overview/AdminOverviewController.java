@@ -34,9 +34,10 @@ public class AdminOverviewController {
     public ResponseEntity<AdminFamiliesResponse> families(@PathVariable UUID eventId,
             @RequestParam(defaultValue = "") @Size(max = 160) String search,
             @RequestParam(defaultValue = "ALL") GiftFilter gift, @RequestParam(defaultValue = "ALL") RsvpFilter rsvp,
+            @RequestParam(defaultValue = "false") boolean supplierOnly,
             @RequestParam(defaultValue = "0") @Min(0) int page, @RequestParam(defaultValue = "12") @Min(1) @Max(50) int size) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(overview.families(eventId, search, gift, rsvp, page, size));
+                .body(overview.families(eventId, search, gift, rsvp, supplierOnly, page, size));
     }
 
     @GetMapping("/families/{familyId}")

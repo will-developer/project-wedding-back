@@ -25,6 +25,8 @@ class AdminOverviewRepository {
                 select id, group_name from invite_group where event_id = :eventId
             ), replies as (
                 select group_id, count(*) as members,
+                    count(*) filter (where is_supplier) as suppliers,
+                    count(*) filter (where is_supplier and rsvp_status = 'confirmed') as confirmed_suppliers,
                     count(*) filter (where rsvp_status = 'confirmed') as confirmed,
                     count(*) filter (where rsvp_status = 'confirmed' and not is_child) as confirmed_adults,
                     count(*) filter (where rsvp_status = 'confirmed' and is_child) as confirmed_children,
@@ -48,6 +50,7 @@ class AdminOverviewRepository {
                 where o.status = 'PAID' group by o.group_id
             ), families as (
                 select eg.id, eg.group_name as name, coalesce(r.members, 0) as members,
+                    coalesce(r.suppliers, 0) as suppliers,
                     coalesce(r.confirmed, 0) as confirmed, coalesce(r.pending, 0) as pending,
                     coalesce(r.declined, 0) as declined, coalesce(r.expired, 0) as expired,
                     coalesce(o.paid_orders, 0) as paid_orders, coalesce(o.pending_orders, 0) as pending_orders,
@@ -61,6 +64,7 @@ class AdminOverviewRepository {
     private static final String FAMILY_FILTERS = """
             from families
             where (:search = '' or strpos(lower(name), lower(:search)) > 0)
+                and (not :supplierOnly or suppliers > 0)
                 and case :gift
                     when 'RECEIVED' then paid_orders > 0
                     when 'PENDING' then paid_orders = 0 and pending_orders > 0
@@ -92,6 +96,8 @@ class AdminOverviewRepository {
                 select coalesce(sum(r.members), 0) as invited, coalesce(sum(r.confirmed), 0) as confirmed,
                     coalesce(sum(r.confirmed_adults), 0) as confirmed_adults,
                     coalesce(sum(r.confirmed_children), 0) as confirmed_children,
+                    coalesce(sum(r.suppliers), 0) as suppliers,
+                    coalesce(sum(r.confirmed_suppliers), 0) as confirmed_suppliers,
                     coalesce(sum(r.pending), 0) as pending, coalesce(sum(r.declined), 0) as declined,
                     coalesce(sum(r.expired), 0) as expired, count(*) as families,
                     count(*) filter (where r.pending > 0) as families_awaiting_reply,
@@ -150,24 +156,25 @@ class AdminOverviewRepository {
                 """).param("eventId", eventId).param("now", now).query(AttentionOrder.class).list();
     }
 
-    List<Family> families(UUID eventId, String search, String gift, String rsvp, int size, long offset) {
+    List<Family> families(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly, int size, long offset) {
         return filteredFamilies("select * " + FAMILY_FILTERS + " order by lower(name), id limit :size offset :offset",
-                eventId, search, gift, rsvp).param("size", size).param("offset", offset).query(Family.class).list();
+                eventId, search, gift, rsvp, supplierOnly).param("size", size).param("offset", offset).query(Family.class).list();
     }
 
-    long countFamilies(UUID eventId, String search, String gift, String rsvp) {
-        return filteredFamilies("select count(*) " + FAMILY_FILTERS, eventId, search, gift, rsvp)
+    long countFamilies(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly) {
+        return filteredFamilies("select count(*) " + FAMILY_FILTERS, eventId, search, gift, rsvp, supplierOnly)
                 .query(Long.class).single();
     }
 
-    private JdbcClient.StatementSpec filteredFamilies(String query, UUID eventId, String search, String gift, String rsvp) {
+    private JdbcClient.StatementSpec filteredFamilies(String query, UUID eventId, String search, String gift, String rsvp,
+            boolean supplierOnly) {
         return jdbc.sql(FAMILY_ROWS + query).param("eventId", eventId)
-                .param("search", search).param("gift", gift).param("rsvp", rsvp);
+                .param("search", search).param("gift", gift).param("rsvp", rsvp).param("supplierOnly", supplierOnly);
     }
 
     List<Member> members(UUID groupId) {
         return jdbc.sql("""
-                select id, name, rsvp_status::text as rsvp_status, is_child as child
+                select id, name, rsvp_status::text as rsvp_status, is_child as child, is_supplier as supplier
                 from guest where group_id = :groupId order by lower(name), id
                 """).param("groupId", groupId).query(Member.class).list();
     }

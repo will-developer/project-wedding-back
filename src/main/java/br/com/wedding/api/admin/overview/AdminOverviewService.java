@@ -40,11 +40,13 @@ public class AdminOverviewService {
                 overview.inventory(eventId), overview.lowStock(eventId), overview.attention(eventId, timestamp));
     }
 
-    public AdminFamiliesResponse families(UUID eventId, String search, GiftFilter gift, RsvpFilter rsvp, int page, int size) {
+    public AdminFamiliesResponse families(UUID eventId, String search, GiftFilter gift, RsvpFilter rsvp,
+            boolean supplierOnly, int page, int size) {
         requireEvent(eventId);
         String query = search.strip();
-        return new AdminFamiliesResponse(overview.families(eventId, query, gift.name(), rsvp.name(), size, (long) page * size),
-                page, size, overview.countFamilies(eventId, query, gift.name(), rsvp.name()));
+        return new AdminFamiliesResponse(
+                overview.families(eventId, query, gift.name(), rsvp.name(), supplierOnly, size, (long) page * size),
+                page, size, overview.countFamilies(eventId, query, gift.name(), rsvp.name(), supplierOnly));
     }
 
     public AdminFamiliesResponse.Details family(UUID eventId, UUID groupId) {
