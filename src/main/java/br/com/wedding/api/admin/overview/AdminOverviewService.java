@@ -12,13 +12,11 @@ import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundE
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteGroupNotFoundException;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.guest.InviteGroupRepository;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class AdminOverviewService {
 
@@ -31,6 +29,14 @@ public class AdminOverviewService {
     private final InviteGroupRepository groups;
     private final AdminOverviewRepository overview;
     private final Clock clock;
+
+    public AdminOverviewService(EventRepository events, InviteGroupRepository groups,
+            AdminOverviewRepository overview, Clock clock) {
+        this.events = events;
+        this.groups = groups;
+        this.overview = overview;
+        this.clock = clock;
+    }
 
     public AdminOverviewResponse overview(UUID eventId) {
         requireEvent(eventId);

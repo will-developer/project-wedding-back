@@ -9,7 +9,6 @@ import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,11 +18,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequiredArgsConstructor
 @RequestMapping("/api/admin/events/{eventId}/overview")
 public class AdminOverviewController {
 
     private final AdminOverviewService overview;
+
+    public AdminOverviewController(AdminOverviewService overview) {
+        this.overview = overview;
+    }
 
     @GetMapping
     public ResponseEntity<AdminOverviewResponse> overview(@PathVariable UUID eventId) {
