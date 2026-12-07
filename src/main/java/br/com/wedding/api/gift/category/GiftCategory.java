@@ -10,9 +10,16 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "gift_category")
+@Getter
+@AllArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class GiftCategory {
     @Id
     private UUID id;
@@ -26,21 +33,6 @@ public class GiftCategory {
 
     @Column(name = "display_order", nullable = false)
     private int displayOrder;
-
-    protected GiftCategory() {
-    }
-
-    public GiftCategory(UUID id, Event event, String name, int displayOrder) {
-        this.id = id;
-        this.event = event;
-        this.name = name;
-        this.displayOrder = displayOrder;
-    }
-
-    public UUID getId() { return id; }
-    public Event getEvent() { return event; }
-    public String getName() { return name; }
-    public int getDisplayOrder() { return displayOrder; }
 
     public void update(String name, int displayOrder) {
         this.name = name;

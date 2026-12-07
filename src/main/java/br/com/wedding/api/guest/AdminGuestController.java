@@ -7,6 +7,7 @@ import br.com.wedding.api.guest.dto.InviteGroupResponse;
 import br.com.wedding.api.guest.dto.UpdateGuestRsvpRequest;
 import br.com.wedding.api.guest.dto.UpdateGuestSupplierRequest;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,15 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/admin/events/{eventId}/guests")
+@RequiredArgsConstructor
 public class AdminGuestController {
 
     private final GuestService guestService;
     private final InviteGroupService inviteGroups;
-
-    public AdminGuestController(GuestService guestService, InviteGroupService inviteGroups) {
-        this.guestService = guestService;
-        this.inviteGroups = inviteGroups;
-    }
 
     @PutMapping("/{guestId}/rsvp")
     public ResponseEntity<AdminGuestResponse> respond(@PathVariable UUID eventId, @PathVariable UUID guestId,
