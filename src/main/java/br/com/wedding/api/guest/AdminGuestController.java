@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,5 +40,11 @@ public class AdminGuestController {
             @Valid @RequestBody UpdateGuestSupplierRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(inviteGroups.updateSupplier(eventId, guestId, request.getIsSupplier()));
+    }
+
+    @DeleteMapping("/{guestId}")
+    public ResponseEntity<InviteGroupResponse> delete(@PathVariable UUID eventId, @PathVariable UUID guestId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(inviteGroups.deleteGuest(eventId, guestId));
     }
 }

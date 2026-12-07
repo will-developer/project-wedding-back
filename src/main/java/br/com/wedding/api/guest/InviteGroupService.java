@@ -11,6 +11,7 @@ import java.util.UUID;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GuestNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteGroupNotFoundException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteRemovalConflictException;
 import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.guest.dto.CreateGuestRequest;
@@ -89,6 +90,35 @@ public class InviteGroupService {
             group.assignInviteCode(generateAvailableCode());
         }
         return toResponse(group, members);
+    }
+
+    @Transactional
+    public void deleteGroup(@NotNull UUID eventId, @NotNull UUID groupId) {
+        InviteGroup group = groups.lockByIdAndEventId(groupId, eventId)
+                .orElseThrow(InviteGroupNotFoundException::new);
+        if (groups.hasGiftOrders(groupId)) {
+            throw new InviteRemovalConflictException("INVITE_GROUP_HAS_ORDERS",
+                    "The invitation group has gift orders.");
+        }
+        guests.deleteAll(guests.findAllByGroupIdOrderByNameAscIdAsc(groupId));
+        groups.delete(group);
+    }
+
+    @Transactional
+    public InviteGroupResponse deleteGuest(@NotNull UUID eventId, @NotNull UUID guestId) {
+        InviteGroup group = lockGroupForGuest(eventId, guestId);
+        List<Guest> members = guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId());
+        Guest guest = requireMember(members, guestId);
+        if (members.size() == 1) {
+            throw new InviteRemovalConflictException("INVITE_GROUP_LAST_MEMBER",
+                    "Delete the entire invitation group to remove its last member.");
+        }
+        if (groups.hasGuestGiftOrders(guestId)) {
+            throw new InviteRemovalConflictException("INVITE_GUEST_HAS_ORDERS",
+                    "The guest is linked to gift orders.");
+        }
+        guests.delete(guest);
+        return toResponse(group, members.stream().filter(member -> !member.getId().equals(guestId)).toList());
     }
 
     private InviteGroup lockGroupForGuest(UUID eventId, UUID guestId) {

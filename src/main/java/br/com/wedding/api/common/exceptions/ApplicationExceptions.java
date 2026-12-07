@@ -35,6 +35,19 @@ public final class ApplicationExceptions {
         }
     }
 
+    public static class InviteRemovalConflictException extends RuntimeException {
+        private final String code;
+
+        public InviteRemovalConflictException(String code, String message) {
+            super(message);
+            this.code = code;
+        }
+
+        public String getCode() {
+            return code;
+        }
+    }
+
     public static class GiftNotFoundException extends RuntimeException {
 
         public GiftNotFoundException() {

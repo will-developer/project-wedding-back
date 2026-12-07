@@ -1,6 +1,8 @@
 package br.com.wedding.api;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -136,6 +138,26 @@ class AdminOverviewHttpTests {
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/events/" + UUID.randomUUID() + "/overview"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(username = "overview-admin", roles = "ADMIN")
+    void protectsGiftOrdersAndDonorAttributionWhenRemovingInvitations() throws Exception {
+        UUID donor = member(family, "Ana", false, true, RsvpStatus.CONFIRMED);
+        member(family, "Bia", false, false, RsvpStatus.PENDING);
+        order(family, "PAID", false, donor);
+        String adminEvent = "/api/admin/events/" + event.getId();
+
+        mvc.perform(delete(adminEvent + "/guests/" + donor).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVITE_GUEST_HAS_ORDERS"));
+        mvc.perform(delete(adminEvent + "/invite-groups/" + family.getId()).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVITE_GROUP_HAS_ORDERS"));
+        mvc.perform(get(route() + "/families/" + family.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members.length()").value(2))
+                .andExpect(jsonPath("$.orders[0].donorName").value("Ana"));
     }
 
     private String route() {

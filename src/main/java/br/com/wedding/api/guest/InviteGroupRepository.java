@@ -19,6 +19,12 @@ public interface InviteGroupRepository extends JpaRepository<InviteGroup, UUID> 
 
     boolean existsByInviteCode(String inviteCode);
 
+    @Query("select count(o) > 0 from GiftOrder o where o.groupId = :groupId")
+    boolean hasGiftOrders(UUID groupId);
+
+    @Query("select count(o) > 0 from GiftOrder o where o.donorGuestId = :guestId")
+    boolean hasGuestGiftOrders(UUID guestId);
+
     Optional<InviteGroup> findByInviteCode(String inviteCode);
 
     List<InviteGroup> findAllByEventIdOrderByGroupNameAscIdAsc(UUID eventId);
