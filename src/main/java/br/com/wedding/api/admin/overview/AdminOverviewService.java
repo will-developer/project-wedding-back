@@ -13,11 +13,13 @@ import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundE
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteGroupNotFoundException;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.guest.InviteGroupRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class AdminOverviewService {
 
@@ -30,14 +32,6 @@ public class AdminOverviewService {
     private final InviteGroupRepository groups;
     private final AdminOverviewRepository overview;
     private final Clock clock;
-
-    public AdminOverviewService(EventRepository events, InviteGroupRepository groups,
-            AdminOverviewRepository overview, Clock clock) {
-        this.events = events;
-        this.groups = groups;
-        this.overview = overview;
-        this.clock = clock;
-    }
 
     public AdminOverviewResponse overview(UUID eventId) {
         requireEvent(eventId);
@@ -70,9 +64,12 @@ public class AdminOverviewService {
             boolean supplierOnly) {
         var event = events.findById(eventId).orElseThrow(EventNotFoundException::new);
         String query = search.strip();
-        return new AdminOverviewReportResponse(event.getTitle(), clock.instant(),
-                overview.reportFamilies(eventId, query, gift.name(), rsvp.name(), supplierOnly),
-                overview.reportPeople(eventId, query, gift.name(), rsvp.name(), supplierOnly));
+        return AdminOverviewReportResponse.builder()
+                .eventTitle(event.getTitle())
+                .generatedAt(clock.instant())
+                .families(overview.reportFamilies(eventId, query, gift.name(), rsvp.name(), supplierOnly))
+                .people(overview.reportPeople(eventId, query, gift.name(), rsvp.name(), supplierOnly))
+                .build();
     }
 
     private void requireEvent(UUID eventId) {

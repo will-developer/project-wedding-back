@@ -76,8 +76,8 @@ class GuestGiftQueryHttpTests {
                 .rsvpDeadline(LocalDate.of(2027, 10, 23)).createdAt(Instant.now()).build());
         category = categories.saveAndFlush(new GiftCategory(
                 UUID.fromString("10000000-0000-0000-0000-000000000001"), event, "Kitchen", 0));
-        group = groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, "Family",
-                "A1B2C3", null, Instant.now()));
+        group = groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
+                .groupName("Family").inviteCode("A1B2C3").createdAt(Instant.now()).build());
         guest = identity(group.getId(), event.getId());
     }
 

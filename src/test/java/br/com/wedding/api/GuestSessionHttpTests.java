@@ -242,13 +242,13 @@ class GuestSessionHttpTests {
     }
 
     private InviteGroup saveFamily(Event event, String name, String code) {
-        return groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, name,
-                code, "Admin-only note", Instant.now()));
+        return groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
+                .groupName(name).inviteCode(code).notes("Admin-only note").createdAt(Instant.now()).build());
     }
 
     private void saveGuest(InviteGroup group, String name, boolean child) {
-        guests.saveAndFlush(new Guest(UUID.randomUUID(), group, name,
-                child, false, RsvpStatus.PENDING, null));
+        guests.saveAndFlush(Guest.builder().id(UUID.randomUUID()).group(group).name(name)
+                .child(child).rsvpStatus(RsvpStatus.PENDING).build());
     }
 
     private String csrf() throws Exception {

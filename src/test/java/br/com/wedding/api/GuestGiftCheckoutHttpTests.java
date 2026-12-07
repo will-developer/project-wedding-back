@@ -106,8 +106,8 @@ class GuestGiftCheckoutHttpTests {
                 .ceremonyLocation("Venue").ceremonyMapsUrl("https://www.google.com/maps")
                 .rsvpDeadline(LocalDate.of(2027, 10, 23)).createdAt(Instant.now()).build());
         category = categories.saveAndFlush(new GiftCategory(UUID.randomUUID(), event, "Kitchen", 0));
-        InviteGroup group = groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, "Family",
-                "A1B2C3", null, Instant.now()));
+        InviteGroup group = groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
+                .groupName("Family").inviteCode("A1B2C3").createdAt(Instant.now()).build());
         guest = UsernamePasswordAuthenticationToken.authenticated(
                 new GuestIdentity(group.getId(), event.getId()), null, createAuthorityList("ROLE_GUEST"));
     }
@@ -167,8 +167,8 @@ class GuestGiftCheckoutHttpTests {
         UUID groupId = ((GuestIdentity) guest.getPrincipal()).getGroupId();
         UUID donorId = UUID.randomUUID();
         UUID foreignDonorId = UUID.randomUUID();
-        InviteGroup other = groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, "Other family",
-                "R7T8Y9", null, Instant.now()));
+        InviteGroup other = groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
+                .groupName("Other family").inviteCode("R7T8Y9").createdAt(Instant.now()).build());
         jdbc.update("insert into guest (id, group_id, name, is_child, rsvp_status) values (?, ?, ?, false, 'pending')",
                 donorId, groupId, "Donor");
         jdbc.update("insert into guest (id, group_id, name, is_child, rsvp_status) values (?, ?, ?, false, 'pending')",
@@ -380,8 +380,8 @@ class GuestGiftCheckoutHttpTests {
     @Test
     void differentInviteGroupsCannotBuyTheSameLastUnitConcurrently() throws Exception {
         Gift gift = saveGift(true, 1);
-        InviteGroup otherGroup = groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, "Other family",
-                "A1B2D4", null, Instant.now()));
+        InviteGroup otherGroup = groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
+                .groupName("Other family").inviteCode("A1B2D4").createdAt(Instant.now()).build());
         Authentication otherGuest = UsernamePasswordAuthenticationToken.authenticated(
                 new GuestIdentity(otherGroup.getId(), event.getId()), null, createAuthorityList("ROLE_GUEST"));
         CountDownLatch providerStarted = new CountDownLatch(1);

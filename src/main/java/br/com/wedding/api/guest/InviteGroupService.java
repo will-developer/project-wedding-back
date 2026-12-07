@@ -20,12 +20,14 @@ import br.com.wedding.api.guest.dto.InviteGroupResponse;
 import br.com.wedding.api.guest.dto.UpdateInviteGroupRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 @Service
 @Validated
+@RequiredArgsConstructor
 public class InviteGroupService {
 
     private final EventRepository events;
@@ -34,16 +36,6 @@ public class InviteGroupService {
     private final InviteCodeGenerator codeGenerator;
     private final GuestService guestService;
     private final Clock clock;
-
-    public InviteGroupService(EventRepository events, InviteGroupRepository groups, GuestRepository guests,
-            InviteCodeGenerator codeGenerator, GuestService guestService, Clock clock) {
-        this.events = events;
-        this.groups = groups;
-        this.guests = guests;
-        this.codeGenerator = codeGenerator;
-        this.guestService = guestService;
-        this.clock = clock;
-    }
 
     @Transactional(readOnly = true)
     public List<InviteGroupResponse> list(@NotNull UUID eventId) {
@@ -93,7 +85,7 @@ public class InviteGroupService {
         InviteGroup group = lockGroupForGuest(eventId, guestId);
         List<Guest> members = guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId());
         Guest guest = requireMember(members, guestId);
-        guest.updateSupplier(supplier);
+        guest.setSupplier(supplier);
         if (!supplier && group.getInviteCode() == null) {
             group.assignInviteCode(generateAvailableCode());
         }
@@ -142,9 +134,14 @@ public class InviteGroupService {
 
     private InviteGroup createGroup(Event event, CreateInviteGroupRequest request) {
         boolean requiresInvite = request.getGuests().stream().anyMatch(input -> !Boolean.TRUE.equals(input.getIsSupplier()));
-        String inviteCode = requiresInvite ? generateAvailableCode() : null;
-        InviteGroup group = new InviteGroup(UUID.randomUUID(), event, request.getGroupName().strip(), inviteCode,
-                request.getNotes(), clock.instant());
+        InviteGroup group = InviteGroup.builder()
+                .id(UUID.randomUUID())
+                .event(event)
+                .groupName(request.getGroupName().strip())
+                .inviteCode(requiresInvite ? generateAvailableCode() : null)
+                .notes(request.getNotes())
+                .createdAt(clock.instant())
+                .build();
         return groups.saveAndFlush(group);
     }
 
@@ -158,14 +155,26 @@ public class InviteGroupService {
 
     private Guest toGuest(CreateGuestRequest input, InviteGroup group, Instant createdAt) {
         boolean supplier = Boolean.TRUE.equals(input.getIsSupplier());
-        return new Guest(UUID.randomUUID(), group, input.getName().strip(), input.getIsChild(), supplier,
-                supplier ? RsvpStatus.CONFIRMED : RsvpStatus.PENDING, supplier ? createdAt : null);
+        return Guest.builder()
+                .id(UUID.randomUUID())
+                .group(group)
+                .name(input.getName().strip())
+                .child(input.getIsChild())
+                .supplier(supplier)
+                .rsvpStatus(supplier ? RsvpStatus.CONFIRMED : RsvpStatus.PENDING)
+                .respondedAt(supplier ? createdAt : null)
+                .build();
     }
 
     private InviteGroupResponse toResponse(InviteGroup group, List<Guest> savedGuests) {
-        String inviteCode = savedGuests.stream().anyMatch(guest -> !guest.isSupplier()) ? group.getInviteCode() : null;
-        return new InviteGroupResponse(group.getId(), group.getEvent().getId(), group.getGroupName(),
-                inviteCode, group.getNotes(), group.getCreatedAt(),
-                savedGuests.stream().map(guestService::toAdminResponse).toList());
+        return InviteGroupResponse.builder()
+                .id(group.getId())
+                .eventId(group.getEvent().getId())
+                .groupName(group.getGroupName())
+                .inviteCode(savedGuests.stream().anyMatch(guest -> !guest.isSupplier()) ? group.getInviteCode() : null)
+                .notes(group.getNotes())
+                .createdAt(group.getCreatedAt())
+                .guests(savedGuests.stream().map(guestService::toAdminResponse).toList())
+                .build();
     }
 }

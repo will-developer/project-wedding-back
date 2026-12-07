@@ -12,6 +12,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.type.SqlTypes;
@@ -19,6 +25,10 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @DynamicUpdate
 @Table(name = "guest")
+@Getter
+@Builder
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Guest {
 
     @Id
@@ -35,44 +45,17 @@ public class Guest {
     private boolean child;
 
     @Column(name = "is_supplier", nullable = false)
+    @Setter
     private boolean supplier;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "rsvp_status", nullable = false, columnDefinition = "rsvp_status")
+    @Setter
     private RsvpStatus rsvpStatus;
 
     @Column(name = "responded_at")
+    @Setter
     private Instant respondedAt;
 
-    protected Guest() {
-    }
-
-    public Guest(UUID id, InviteGroup group, String name, boolean child, boolean supplier,
-            RsvpStatus rsvpStatus, Instant respondedAt) {
-        this.id = id;
-        this.group = group;
-        this.name = name;
-        this.child = child;
-        this.supplier = supplier;
-        this.rsvpStatus = rsvpStatus;
-        this.respondedAt = respondedAt;
-    }
-
-    public UUID getId() { return id; }
-    public InviteGroup getGroup() { return group; }
-    public String getName() { return name; }
-    public boolean isChild() { return child; }
-    public boolean isSupplier() { return supplier; }
-    public RsvpStatus getRsvpStatus() { return rsvpStatus; }
-    public Instant getRespondedAt() { return respondedAt; }
-
-    void updateSupplier(boolean supplier) {
-        this.supplier = supplier;
-    }
-
-    public void updateRsvp(RsvpStatus status, Instant respondedAt) {
-        this.rsvpStatus = status;
-        this.respondedAt = respondedAt;
-    }
 }

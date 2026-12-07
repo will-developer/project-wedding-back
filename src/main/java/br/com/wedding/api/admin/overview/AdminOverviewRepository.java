@@ -13,10 +13,12 @@ import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.AttentionOrde
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Contributions;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Inventory;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.StockItem;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@RequiredArgsConstructor
 class AdminOverviewRepository {
 
     private static final String FAMILIES = """
@@ -91,10 +93,6 @@ class AdminOverviewRepository {
             """;
 
     private final JdbcClient jdbc;
-
-    public AdminOverviewRepository(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     Attendance attendance(UUID eventId) {
         return jdbc.sql(FAMILIES + """

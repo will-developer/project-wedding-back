@@ -135,7 +135,12 @@ class GuestAccessTests {
     }
 
     private InviteGroup saveGroup(String name, String code) {
-        return groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, name,
-                code, null, Instant.now()));
+        return groups.saveAndFlush(InviteGroup.builder()
+                .id(UUID.randomUUID())
+                .event(event)
+                .groupName(name)
+                .inviteCode(code)
+                .createdAt(Instant.now())
+                .build());
     }
 }

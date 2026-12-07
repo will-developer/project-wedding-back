@@ -11,9 +11,18 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "invite_group")
+@Getter
+@Builder
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class InviteGroup {
 
     @Id
@@ -34,25 +43,6 @@ public class InviteGroup {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
-
-    protected InviteGroup() {
-    }
-
-    public InviteGroup(UUID id, Event event, String groupName, String inviteCode, String notes, Instant createdAt) {
-        this.id = id;
-        this.event = event;
-        this.groupName = groupName;
-        this.inviteCode = inviteCode;
-        this.notes = notes;
-        this.createdAt = createdAt;
-    }
-
-    public UUID getId() { return id; }
-    public Event getEvent() { return event; }
-    public String getGroupName() { return groupName; }
-    public String getInviteCode() { return inviteCode; }
-    public String getNotes() { return notes; }
-    public Instant getCreatedAt() { return createdAt; }
 
     void assignInviteCode(String code) {
         this.inviteCode = code;

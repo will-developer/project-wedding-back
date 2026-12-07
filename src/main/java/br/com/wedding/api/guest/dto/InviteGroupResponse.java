@@ -4,6 +4,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import lombok.Builder;
+import lombok.Getter;
+
+@Getter
+@Builder
 public class InviteGroupResponse {
 
     private final UUID id;
@@ -19,23 +24,4 @@ public class InviteGroupResponse {
     private final Instant createdAt;
 
     private final List<AdminGuestResponse> guests;
-
-    public InviteGroupResponse(UUID id, UUID eventId, String groupName, String inviteCode, String notes,
-            Instant createdAt, List<AdminGuestResponse> guests) {
-        this.id = id;
-        this.eventId = eventId;
-        this.groupName = groupName;
-        this.inviteCode = inviteCode;
-        this.notes = notes;
-        this.createdAt = createdAt;
-        this.guests = guests;
-    }
-
-    public UUID getId() { return id; }
-    public UUID getEventId() { return eventId; }
-    public String getGroupName() { return groupName; }
-    public String getInviteCode() { return inviteCode; }
-    public String getNotes() { return notes; }
-    public Instant getCreatedAt() { return createdAt; }
-    public List<AdminGuestResponse> getGuests() { return guests; }
 }

@@ -50,12 +50,27 @@ class InvitePersistenceTests {
                 .rsvpDeadline(LocalDate.of(2027, 6, 1))
                 .createdAt(Instant.now())
                 .build());
-        InviteGroup group = groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, "Test family",
-                "A1B2C3", null, Instant.now()));
-        Guest adult = guests.saveAndFlush(new Guest(UUID.randomUUID(), group, "Test adult",
-                false, false, RsvpStatus.PENDING, null));
-        Guest child = guests.saveAndFlush(new Guest(UUID.randomUUID(), group, "Test child",
-                true, false, RsvpStatus.PENDING, null));
+        InviteGroup group = groups.saveAndFlush(InviteGroup.builder()
+                .id(UUID.randomUUID())
+                .event(event)
+                .groupName("Test family")
+                .inviteCode("A1B2C3")
+                .createdAt(Instant.now())
+                .build());
+        Guest adult = guests.saveAndFlush(Guest.builder()
+                .id(UUID.randomUUID())
+                .group(group)
+                .name("Test adult")
+                .child(false)
+                .rsvpStatus(RsvpStatus.PENDING)
+                .build());
+        Guest child = guests.saveAndFlush(Guest.builder()
+                .id(UUID.randomUUID())
+                .group(group)
+                .name("Test child")
+                .child(true)
+                .rsvpStatus(RsvpStatus.PENDING)
+                .build());
         entityManager.clear();
 
         Guest loaded = guests.findById(adult.getId()).orElseThrow();
@@ -78,7 +93,7 @@ class InvitePersistenceTests {
         assertThat(guests.findById(child.getId()).orElseThrow().getRsvpStatus()).isEqualTo(RsvpStatus.DECLINED);
 
         Guest expired = guests.findById(child.getId()).orElseThrow();
-        expired.updateRsvp(RsvpStatus.EXPIRED, expired.getRespondedAt());
+        expired.setRsvpStatus(RsvpStatus.EXPIRED);
         guests.saveAndFlush(expired);
         entityManager.clear();
         assertThat(jdbc.queryForObject("SELECT rsvp_status::text FROM guest WHERE id = ?",

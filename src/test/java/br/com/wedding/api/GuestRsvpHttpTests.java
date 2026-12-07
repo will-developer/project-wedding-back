@@ -186,12 +186,12 @@ class GuestRsvpHttpTests {
     }
 
     private InviteGroup saveGroup(Event event, String name, String code) {
-        return groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, name,
-                code, null, NOW));
+        return groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
+                .groupName(name).inviteCode(code).createdAt(NOW).build());
     }
 
     private Guest saveGuest(InviteGroup group, String name) {
-        return guests.saveAndFlush(new Guest(UUID.randomUUID(), group, name,
-                false, false, RsvpStatus.PENDING, null));
+        return guests.saveAndFlush(Guest.builder().id(UUID.randomUUID()).group(group)
+                .name(name).rsvpStatus(RsvpStatus.PENDING).build());
     }
 }
