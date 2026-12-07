@@ -37,17 +37,26 @@ public class AdminOverviewService {
         requireEvent(eventId);
         Instant now = clock.instant();
         OffsetDateTime timestamp = now.atOffset(ZoneOffset.UTC);
-        return new AdminOverviewResponse(now, overview.attendance(eventId), overview.contributions(eventId, timestamp),
-                overview.inventory(eventId), overview.lowStock(eventId), overview.attention(eventId, timestamp));
+        return AdminOverviewResponse.builder()
+                .updatedAt(now)
+                .attendance(overview.attendance(eventId))
+                .contributions(overview.contributions(eventId, timestamp))
+                .inventory(overview.inventory(eventId))
+                .lowStock(overview.lowStock(eventId))
+                .attention(overview.attention(eventId, timestamp))
+                .build();
     }
 
     public AdminFamiliesResponse families(UUID eventId, String search, GiftFilter gift, RsvpFilter rsvp,
             boolean supplierOnly, int page, int size) {
         requireEvent(eventId);
         String query = search.strip();
-        return new AdminFamiliesResponse(
-                overview.families(eventId, query, gift.name(), rsvp.name(), supplierOnly, size, (long) page * size),
-                page, size, overview.countFamilies(eventId, query, gift.name(), rsvp.name(), supplierOnly));
+        return AdminFamiliesResponse.builder()
+                .families(overview.families(eventId, query, gift.name(), rsvp.name(), supplierOnly, size, (long) page * size))
+                .page(page)
+                .size(size)
+                .total(overview.countFamilies(eventId, query, gift.name(), rsvp.name(), supplierOnly))
+                .build();
     }
 
     public AdminFamiliesResponse.Details family(UUID eventId, UUID groupId) {
@@ -56,8 +65,11 @@ public class AdminOverviewService {
             throw new InviteGroupNotFoundException();
         }
         var orders = overview.orders(groupId, ORDER_PREVIEW_LIMIT + 1);
-        return new AdminFamiliesResponse.Details(overview.members(groupId),
-                orders.stream().limit(ORDER_PREVIEW_LIMIT).toList(), orders.size() > ORDER_PREVIEW_LIMIT);
+        return AdminFamiliesResponse.Details.builder()
+                .members(overview.members(groupId))
+                .orders(orders.stream().limit(ORDER_PREVIEW_LIMIT).toList())
+                .moreOrders(orders.size() > ORDER_PREVIEW_LIMIT)
+                .build();
     }
 
     public AdminOverviewReportResponse report(UUID eventId, String search, GiftFilter gift, RsvpFilter rsvp,
