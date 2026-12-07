@@ -90,8 +90,7 @@ class AdminGuestRsvpHttpTests {
 
     @Test
     void changesSupplierWithoutChangingRsvpOrExposingTheFlagToGuests() throws Exception {
-        guest.setRsvpStatus(RsvpStatus.CONFIRMED);
-        guest.setRespondedAt(PREVIOUS_RESPONSE);
+        guest.updateRsvp(RsvpStatus.CONFIRMED, PREVIOUS_RESPONSE);
         guests.flush();
 
         mvc.perform(put(SUPPLIER_ROUTE, eventId, guest.getId()).with(csrf())
@@ -127,8 +126,7 @@ class AdminGuestRsvpHttpTests {
     @CsvSource({"CONFIRMED,false,declined", "DECLINED,true,confirmed", "PENDING,true,confirmed", "PENDING,false,declined"})
     void adminChangesAnswerAfterDeadlineAndPreservesGuestDetails(RsvpStatus previous, boolean attending,
             String expected) throws Exception {
-        guest.setRsvpStatus(previous);
-        guest.setRespondedAt(previous == RsvpStatus.PENDING ? null : PREVIOUS_RESPONSE);
+        guest.updateRsvp(previous, previous == RsvpStatus.PENDING ? null : PREVIOUS_RESPONSE);
         guests.flush();
 
         mvc.perform(put(ROUTE, eventId, guest.getId()).with(csrf())
@@ -164,8 +162,7 @@ class AdminGuestRsvpHttpTests {
     @ParameterizedTest
     @CsvSource({"CONFIRMED,true", "DECLINED,false"})
     void repeatingSameAnswerPreservesOriginalResponseTime(RsvpStatus previous, boolean attending) throws Exception {
-        guest.setRsvpStatus(previous);
-        guest.setRespondedAt(PREVIOUS_RESPONSE);
+        guest.updateRsvp(previous, PREVIOUS_RESPONSE);
         guests.flush();
         mvc.perform(put(ROUTE, eventId, guest.getId()).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"attending\":" + attending + "}"))
@@ -252,12 +249,12 @@ class AdminGuestRsvpHttpTests {
     }
 
     private InviteGroup saveGroup(Event event, String code) {
-        return groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
-                .groupName("Test family").inviteCode(code).createdAt(PREVIOUS_RESPONSE).build());
+        return groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, "Test family",
+                code, null, PREVIOUS_RESPONSE));
     }
 
     private Guest saveGuest(InviteGroup group, String name, boolean child) {
-        return guests.saveAndFlush(Guest.builder().id(UUID.randomUUID()).group(group).name(name).child(child)
-                .rsvpStatus(RsvpStatus.PENDING).build());
+        return guests.saveAndFlush(new Guest(UUID.randomUUID(), group, name,
+                child, false, RsvpStatus.PENDING, null));
     }
 }

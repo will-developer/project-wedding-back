@@ -78,8 +78,7 @@ public class GuestService {
     private void saveResponse(Guest guest, boolean attending, Instant now) {
         RsvpStatus status = attending ? RsvpStatus.CONFIRMED : RsvpStatus.DECLINED;
         if (guest.getRsvpStatus() != status) {
-            guest.setRsvpStatus(status);
-            guest.setRespondedAt(now);
+            guest.updateRsvp(status, now);
             guests.save(guest);
         }
     }

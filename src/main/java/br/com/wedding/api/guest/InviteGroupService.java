@@ -85,7 +85,7 @@ public class InviteGroupService {
         InviteGroup group = lockGroupForGuest(eventId, guestId);
         List<Guest> members = guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId());
         Guest guest = requireMember(members, guestId);
-        guest.setSupplier(supplier);
+        guest.updateSupplier(supplier);
         if (!supplier && group.getInviteCode() == null) {
             group.assignInviteCode(generateAvailableCode());
         }
@@ -134,14 +134,9 @@ public class InviteGroupService {
 
     private InviteGroup createGroup(Event event, CreateInviteGroupRequest request) {
         boolean requiresInvite = request.getGuests().stream().anyMatch(input -> !Boolean.TRUE.equals(input.getIsSupplier()));
-        InviteGroup group = InviteGroup.builder()
-                .id(UUID.randomUUID())
-                .event(event)
-                .groupName(request.getGroupName().strip())
-                .inviteCode(requiresInvite ? generateAvailableCode() : null)
-                .notes(request.getNotes())
-                .createdAt(clock.instant())
-                .build();
+        String inviteCode = requiresInvite ? generateAvailableCode() : null;
+        InviteGroup group = new InviteGroup(UUID.randomUUID(), event, request.getGroupName().strip(), inviteCode,
+                request.getNotes(), clock.instant());
         return groups.saveAndFlush(group);
     }
 
@@ -155,15 +150,8 @@ public class InviteGroupService {
 
     private Guest toGuest(CreateGuestRequest input, InviteGroup group, Instant createdAt) {
         boolean supplier = Boolean.TRUE.equals(input.getIsSupplier());
-        return Guest.builder()
-                .id(UUID.randomUUID())
-                .group(group)
-                .name(input.getName().strip())
-                .child(input.getIsChild())
-                .supplier(supplier)
-                .rsvpStatus(supplier ? RsvpStatus.CONFIRMED : RsvpStatus.PENDING)
-                .respondedAt(supplier ? createdAt : null)
-                .build();
+        return new Guest(UUID.randomUUID(), group, input.getName().strip(), input.getIsChild(), supplier,
+                supplier ? RsvpStatus.CONFIRMED : RsvpStatus.PENDING, supplier ? createdAt : null);
     }
 
     private InviteGroupResponse toResponse(InviteGroup group, List<Guest> savedGuests) {

@@ -172,13 +172,13 @@ class AdminOverviewHttpTests {
     }
 
     private InviteGroup family(Event owner, String name, String code) {
-        return families.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(owner)
-                .groupName(name).inviteCode(code).createdAt(Instant.now()).build());
+        return families.saveAndFlush(new InviteGroup(UUID.randomUUID(), owner, name,
+                code, null, Instant.now()));
     }
 
     private UUID member(InviteGroup owner, String name, boolean child, boolean supplier, RsvpStatus status) {
-        return guests.saveAndFlush(Guest.builder().id(UUID.randomUUID()).group(owner).name(name)
-                .child(child).supplier(supplier).rsvpStatus(status).build()).getId();
+        return guests.saveAndFlush(new Guest(UUID.randomUUID(), owner, name,
+                child, supplier, status, null)).getId();
     }
 
     private void order(InviteGroup owner, String status, boolean expired) {

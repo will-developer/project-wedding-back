@@ -82,11 +82,11 @@ class EventUpdateHttpTests {
                 .receptionLocation("Old reception").receptionMapsUrl("https://www.google.com/maps?q=oldReception")
                 .rsvpDeadline(LocalDate.of(2027, 6, 1)).createdAt(CREATED_AT).build());
         eventId = event.getId();
-        InviteGroup group = groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
-                .groupName("Family").inviteCode("A1B2C3").createdAt(CREATED_AT).build());
+        InviteGroup group = groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, "Family",
+                "A1B2C3", null, CREATED_AT));
         groupId = group.getId();
-        guestId = guests.saveAndFlush(Guest.builder().id(UUID.randomUUID()).group(group).name("Ana")
-                .rsvpStatus(RsvpStatus.CONFIRMED).respondedAt(CREATED_AT).build()).getId();
+        guestId = guests.saveAndFlush(new Guest(UUID.randomUUID(), group, "Ana",
+                false, false, RsvpStatus.CONFIRMED, CREATED_AT)).getId();
     }
 
     @ParameterizedTest

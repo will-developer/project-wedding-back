@@ -170,9 +170,8 @@ class GuestRsvpTests {
             "2027-10-24T03:00:00Z,DECLINED,declined"
     })
     void guestAndAdminSeeEffectiveStatusWithoutChangingStoredAnswer(String instant, RsvpStatus stored, String expected) {
-        guest.setRsvpStatus(stored);
         Instant respondedAt = stored == RsvpStatus.PENDING ? null : RESPONSE_TIME;
-        guest.setRespondedAt(respondedAt);
+        guest.updateRsvp(stored, respondedAt);
         guests.flush();
         when(clock.instant()).thenReturn(Instant.parse(instant));
 
@@ -204,14 +203,12 @@ class GuestRsvpTests {
     }
 
     private InviteGroup saveGroup(Event event, String name, String code) {
-        return groups.saveAndFlush(InviteGroup.builder()
-                .id(UUID.randomUUID()).event(event).groupName(name).inviteCode(code).createdAt(RESPONSE_TIME)
-                .build());
+        return groups.saveAndFlush(new InviteGroup(UUID.randomUUID(), event, name,
+                code, null, RESPONSE_TIME));
     }
 
     private Guest saveGuest(InviteGroup group, String name) {
-        return guests.saveAndFlush(Guest.builder()
-                .id(UUID.randomUUID()).group(group).name(name).rsvpStatus(RsvpStatus.PENDING)
-                .build());
+        return guests.saveAndFlush(new Guest(UUID.randomUUID(), group, name,
+                false, false, RsvpStatus.PENDING, null));
     }
 }
