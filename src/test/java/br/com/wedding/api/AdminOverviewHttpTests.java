@@ -71,12 +71,14 @@ class AdminOverviewHttpTests {
     @Test
     void requiresAnAdminSession() throws Exception {
         mvc.perform(get(route())).andExpect(status().isUnauthorized());
+        mvc.perform(get(route() + "/report")).andExpect(status().isUnauthorized());
     }
 
     @Test
     @WithMockUser(roles = "GUEST")
     void deniesGuests() throws Exception {
         mvc.perform(get(route())).andExpect(status().isForbidden());
+        mvc.perform(get(route() + "/report")).andExpect(status().isForbidden());
     }
 
     @Test
@@ -158,6 +160,45 @@ class AdminOverviewHttpTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.members.length()").value(2))
                 .andExpect(jsonPath("$.orders[0].donorName").value("Ana"));
+    }
+
+    @Test
+    @WithMockUser(username = "overview-admin", roles = "ADMIN")
+    void exportsAllMatchingGroupsAndKeepsCollectiveGiftsSeparateFromDonors() throws Exception {
+        UUID donor = member(family, "Ana", false, false, RsvpStatus.CONFIRMED);
+        member(family, "Bia", false, true, RsvpStatus.PENDING);
+        order(family, "PAID", false, donor);
+        order(family, "PAID", false);
+        order(family, "AWAITING_PAYMENT", false, donor);
+        for (int index = 0; index < 12; index++) {
+            family(event, "Grupo " + index, "GR%04d".formatted(index));
+        }
+        mvc.perform(get("/api/admin/events/" + UUID.randomUUID() + "/overview/report"))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(get(route() + "/report"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.eventTitle").value("Principal"))
+                .andExpect(jsonPath("$.families.length()").value(13))
+                .andExpect(jsonPath("$.families[0].paidOrdersWithoutDonor").value(1))
+                .andExpect(jsonPath("$.families[0].inviteCode").doesNotExist())
+                .andExpect(jsonPath("$.people.length()").value(2))
+                .andExpect(jsonPath("$.people[0].name").value("Ana"))
+                .andExpect(jsonPath("$.people[0].rsvpStatus").value("confirmed"))
+                .andExpect(jsonPath("$.people[0].paidOrders").value(1))
+                .andExpect(jsonPath("$.people[1].paidOrders").value(0))
+                .andExpect(jsonPath("$.people[1].supplier").value(true));
+
+        mvc.perform(get(route() + "/report").param("supplierOnly", "true").param("rsvp", "PENDING").param("gift", "RECEIVED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.families.length()").value(1))
+                .andExpect(jsonPath("$.people.length()").value(2));
+
+        mvc.perform(get(route() + "/report").param("search", "sem resultados"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.families").isEmpty())
+                .andExpect(jsonPath("$.people").isEmpty());
     }
 
     private String route() {

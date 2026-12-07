@@ -7,6 +7,7 @@ import java.util.UUID;
 import br.com.wedding.api.admin.overview.dto.AdminFamiliesResponse.Family;
 import br.com.wedding.api.admin.overview.dto.AdminFamiliesResponse.Member;
 import br.com.wedding.api.admin.overview.dto.AdminFamiliesResponse.OrderItem;
+import br.com.wedding.api.admin.overview.dto.AdminOverviewReportResponse.Person;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Attendance;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.AttentionOrder;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Contributions;
@@ -38,6 +39,7 @@ class AdminOverviewRepository {
     private static final String FAMILY_ROWS = FAMILIES + """
             , orders as (
                 select o.group_id, count(*) filter (where o.status = 'PAID') as paid_orders,
+                    count(*) filter (where o.status = 'PAID' and o.donor_guest_id is null) as paid_orders_without_donor,
                     count(*) filter (where o.status = 'AWAITING_PAYMENT') as pending_orders,
                     sum(o.total_amount) filter (where o.status = 'PAID') as paid_order_amount
                 from gift_order o join event_groups eg on eg.id = o.group_id group by o.group_id
@@ -52,6 +54,7 @@ class AdminOverviewRepository {
                     coalesce(r.confirmed, 0) as confirmed, coalesce(r.pending, 0) as pending,
                     coalesce(r.declined, 0) as declined, coalesce(r.expired, 0) as expired,
                     coalesce(o.paid_orders, 0) as paid_orders, coalesce(o.pending_orders, 0) as pending_orders,
+                    coalesce(o.paid_orders_without_donor, 0) as paid_orders_without_donor,
                     coalesce(o.paid_order_amount, 0) as paid_order_amount,
                     coalesce(i.received_units, 0) as received_units
                 from event_groups eg left join replies r on r.group_id = eg.id
@@ -166,6 +169,27 @@ class AdminOverviewRepository {
     long countFamilies(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly) {
         return filteredFamilies("select count(*) " + FAMILY_FILTERS, eventId, search, gift, rsvp, supplierOnly)
                 .query(Long.class).single();
+    }
+
+    List<Family> reportFamilies(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly) {
+        return filteredFamilies("select * " + FAMILY_FILTERS + " order by lower(name), id",
+                eventId, search, gift, rsvp, supplierOnly).query(Family.class).list();
+    }
+
+    List<Person> reportPeople(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly) {
+        return filteredFamilies(", selected as (select id, name " + FAMILY_FILTERS + """
+                ), gifts_by_person as (
+                    select o.group_id, o.donor_guest_id, count(*) as paid_orders
+                    from gift_order o join selected s on s.id = o.group_id
+                    where o.status = 'PAID' and o.donor_guest_id is not null
+                    group by o.group_id, o.donor_guest_id
+                )
+                select g.group_id as family_id, g.name, g.rsvp_status::text as rsvp_status,
+                    g.is_child as child, g.is_supplier as supplier, coalesce(p.paid_orders, 0) as paid_orders
+                from selected s join guest g on g.group_id = s.id
+                left join gifts_by_person p on p.group_id = s.id and p.donor_guest_id = g.id
+                order by lower(s.name), s.id, lower(g.name), g.id
+                """, eventId, search, gift, rsvp, supplierOnly).query(Person.class).list();
     }
 
     private JdbcClient.StatementSpec filteredFamilies(String query, UUID eventId, String search, String gift, String rsvp,

@@ -35,11 +35,12 @@ public class AdminFamiliesResponse {
         private final long expired;
         private final long paidOrders;
         private final long pendingOrders;
+        private final long paidOrdersWithoutDonor;
         private final long receivedUnits;
         private final BigDecimal paidOrderAmount;
 
         public Family(UUID id, String name, long members, long suppliers, long confirmed, long pending,
-                long declined, long expired, long paidOrders, long pendingOrders,
+                long declined, long expired, long paidOrders, long pendingOrders, long paidOrdersWithoutDonor,
                 long receivedUnits, BigDecimal paidOrderAmount) {
             this.id = id;
             this.name = name;
@@ -51,6 +52,7 @@ public class AdminFamiliesResponse {
             this.expired = expired;
             this.paidOrders = paidOrders;
             this.pendingOrders = pendingOrders;
+            this.paidOrdersWithoutDonor = paidOrdersWithoutDonor;
             this.receivedUnits = receivedUnits;
             this.paidOrderAmount = paidOrderAmount;
         }
@@ -65,6 +67,7 @@ public class AdminFamiliesResponse {
         public long getExpired() { return expired; }
         public long getPaidOrders() { return paidOrders; }
         public long getPendingOrders() { return pendingOrders; }
+        public long getPaidOrdersWithoutDonor() { return paidOrdersWithoutDonor; }
         public long getReceivedUnits() { return receivedUnits; }
         public BigDecimal getPaidOrderAmount() { return paidOrderAmount; }
     }

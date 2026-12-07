@@ -7,6 +7,7 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import br.com.wedding.api.admin.overview.dto.AdminFamiliesResponse;
+import br.com.wedding.api.admin.overview.dto.AdminOverviewReportResponse;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteGroupNotFoundException;
@@ -63,6 +64,15 @@ public class AdminOverviewService {
         var orders = overview.orders(groupId, ORDER_PREVIEW_LIMIT + 1);
         return new AdminFamiliesResponse.Details(overview.members(groupId),
                 orders.stream().limit(ORDER_PREVIEW_LIMIT).toList(), orders.size() > ORDER_PREVIEW_LIMIT);
+    }
+
+    public AdminOverviewReportResponse report(UUID eventId, String search, GiftFilter gift, RsvpFilter rsvp,
+            boolean supplierOnly) {
+        var event = events.findById(eventId).orElseThrow(EventNotFoundException::new);
+        String query = search.strip();
+        return new AdminOverviewReportResponse(event.getTitle(), clock.instant(),
+                overview.reportFamilies(eventId, query, gift.name(), rsvp.name(), supplierOnly),
+                overview.reportPeople(eventId, query, gift.name(), rsvp.name(), supplierOnly));
     }
 
     private void requireEvent(UUID eventId) {
