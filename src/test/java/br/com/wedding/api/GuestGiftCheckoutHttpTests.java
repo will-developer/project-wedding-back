@@ -69,7 +69,7 @@ import org.springframework.test.web.servlet.ResultActions;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {"spring.flyway.enabled=true", "app.mercado-pago.pix-enabled=true",
     "app.mercado-pago.pix-fee-percent=1", "app.mercado-pago.credit-card-interest-free-installments=0",
-    "app.mercado-pago.scheduling-enabled=false",
+    "app.mercado-pago.scheduling-enabled=false", "app.mercado-pago.reconciliation-token=checkout-worker-test-token",
     "app.mercado-pago.credit-card-fee-percent=5", "app.mercado-pago.webhook-secret=checkout-test-secret"})
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -78,6 +78,7 @@ class GuestGiftCheckoutHttpTests {
     private static final String ROUTE = "/api/guest/gift-orders";
     private static final String CHECKOUT_URL = "https://www.mercadopago.com.br/checkout/example";
     private static final String WEBHOOK = "/api/webhooks/mercado-pago";
+    private static final String RECONCILE = "/api/internal/checkout/reconcile";
     private static final BigDecimal PRICE = new BigDecimal("149.90");
     private static final BigDecimal CARD_TOTAL = new BigDecimal("157.79");
     private static final BigDecimal PIX_TOTAL = new BigDecimal("151.42");
@@ -343,6 +344,40 @@ class GuestGiftCheckoutHttpTests {
         quotes(gift).andExpect(jsonPath("$.available").value(true));
         assertThat(localStatus(gift)).isEqualTo("CANCELED");
         verify(mercadoPago).findOrderByReference(any(), any());
+    }
+
+    @Test
+    void externalWorkerRecordsLatePaymentAndClearsReviewOnRefundWithoutRestoringStockAgain() throws Exception {
+        Gift gift = saveGift(true, 1);
+        MercadoPagoOrderResponse remote = openGift(gift);
+        when(mercadoPago.getOrder(remote.getId())).thenReturn(remote);
+        expire(gift);
+        remote.setStatus("canceled");
+        quotes(gift);
+        assertThat(localStatus(gift)).isEqualTo("CANCELED");
+
+        remote.setStatus("processed");
+        remote.setStatusDetail("accredited");
+        notifyOrder(remote.getId(), "late-payment").andExpect(status().isOk());
+        mvc.perform(post(RECONCILE)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ROUTE + "/payment-review").with(authentication(guest)))
+                .andExpect(jsonPath("$.paymentUnderReview").value(false));
+
+        mvc.perform(post(RECONCILE).header("X-Reconciliation-Token", "checkout-worker-test-token"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(ROUTE + "/payment-review").with(authentication(guest)))
+                .andExpect(jsonPath("$.paymentUnderReview").value(true));
+        assertThat(localStatus(gift)).isEqualTo("CANCELED");
+        assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isEqualTo(1);
+
+        remote.setStatus("refunded");
+        jdbc.update("update gift_order set next_reconcile_at = null where id = "
+                + "(select order_id from payment where id = ?)", UUID.fromString(remote.getExternalReference()));
+        mvc.perform(post(RECONCILE).header("X-Reconciliation-Token", "checkout-worker-test-token"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(ROUTE + "/payment-review").with(authentication(guest)))
+                .andExpect(jsonPath("$.paymentUnderReview").value(false));
+        assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isEqualTo(1);
     }
 
     @Test

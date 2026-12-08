@@ -33,6 +33,8 @@ interface GiftOrderRepository extends JpaRepository<GiftOrder, UUID> {
 
     long countByGroupIdAndStatus(UUID groupId, GiftOrderStatus status);
 
+    boolean existsByGroupIdAndLatePaymentDetectedAtIsNotNullAndLatePaymentRefundedAtIsNull(UUID groupId);
+
     @Query("""
             select o from GiftOrder o where o.groupId = :groupId
                 and o.status = br.com.wedding.api.gift.order.GiftOrderStatus.AWAITING_PAYMENT
@@ -44,7 +46,9 @@ interface GiftOrderRepository extends JpaRepository<GiftOrder, UUID> {
     @Query("""
             select o.id from GiftOrder o
             where (o.status = br.com.wedding.api.gift.order.GiftOrderStatus.AWAITING_PAYMENT
-                or (o.status = br.com.wedding.api.gift.order.GiftOrderStatus.PAID and o.createdAt >= :paidSince))
+                or (o.status = br.com.wedding.api.gift.order.GiftOrderStatus.PAID and o.createdAt >= :paidSince)
+                or (o.latePaymentDetectedAt is not null and o.latePaymentRefundedAt is null
+                    and o.latePaymentDetectedAt >= :paidSince))
                 and (o.nextReconcileAt is null or o.nextReconcileAt <= :now)
             order by case when o.status = br.com.wedding.api.gift.order.GiftOrderStatus.AWAITING_PAYMENT then 0 else 1 end,
                 coalesce(o.nextReconcileAt, o.createdAt), o.id

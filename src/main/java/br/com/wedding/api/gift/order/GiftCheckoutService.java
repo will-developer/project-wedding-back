@@ -21,6 +21,10 @@ class GiftCheckoutService {
     private final MercadoPagoCheckoutClient mercadoPago;
     private final GiftCheckoutPricing pricing;
 
+    public boolean hasPaymentUnderReview(GuestIdentity identity) {
+        return reservations.hasPaymentUnderReview(identity);
+    }
+
     public GiftCheckoutQuotesResponse quotes(GuestIdentity identity, UUID giftId) {
         reservations.requireInvitation(identity);
         reconciliation.reconcileExpired(identity.getEventId(), giftId);

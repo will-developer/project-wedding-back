@@ -69,7 +69,7 @@ class GiftCheckoutLifecycleService {
         GiftOrder order = orders.tryLockById(orderId).orElse(null);
         Instant now = clock.instant();
         if (order == null || (order.getStatus() != GiftOrderStatus.AWAITING_PAYMENT
-                && order.getStatus() != GiftOrderStatus.PAID)
+                && order.getStatus() != GiftOrderStatus.PAID && !order.hasPendingLatePayment())
                 || (order.getNextReconcileAt() != null && order.getNextReconcileAt().isAfter(now))) {
             return;
         }
@@ -133,6 +133,14 @@ class GiftCheckoutLifecycleService {
 
     private void applyRemoteStatus(GiftOrder order, MercadoPagoOrderResponse remote) {
         if (order.getStatus() == GiftOrderStatus.CANCELED) {
+            if ("processed".equals(remote.getStatus()) && isAccredited(remote)
+                    && order.getLatePaymentDetectedAt() == null) {
+                order.recordLatePayment(clock.instant());
+                order.deferReconciliationUntil(clock.instant().plus(PAID_RECHECK_DELAY));
+                log.warn("Provider processed an already canceled gift order: local={}, remote={}", order.getId(), remote.getId());
+            } else if ("refunded".equals(remote.getStatus())) {
+                order.recordLatePaymentRefund(clock.instant());
+            }
             return;
         }
         if (order.getStatus() == GiftOrderStatus.REFUNDED

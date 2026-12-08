@@ -49,6 +49,13 @@ class GiftCheckoutReservationService {
     }
 
     @Transactional(readOnly = true)
+    public boolean hasPaymentUnderReview(GuestIdentity identity) {
+        requireInvitation(identity);
+        return orders.existsByGroupIdAndLatePaymentDetectedAtIsNotNullAndLatePaymentRefundedAtIsNull(
+                identity.getGroupId());
+    }
+
+    @Transactional(readOnly = true)
     public GiftCheckoutQuotesResponse quotes(GuestIdentity identity, UUID giftId, boolean checkoutConfigured) {
         Gift gift = findActiveGift(giftId, identity.getEventId());
         boolean resumable = orders.findOpenForGift(identity.getGroupId(), giftId, FIRST_ORDER).stream()

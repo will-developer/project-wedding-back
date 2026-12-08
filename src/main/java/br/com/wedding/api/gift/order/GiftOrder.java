@@ -56,6 +56,10 @@ class GiftOrder {
 
     private Instant nextReconcileAt;
 
+    private Instant latePaymentDetectedAt;
+
+    private Instant latePaymentRefundedAt;
+
     @OneToMany(mappedBy = "order", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<GiftOrderItem> items;
 
@@ -84,6 +88,22 @@ class GiftOrder {
 
     void markRefunded() {
         status = GiftOrderStatus.REFUNDED;
+    }
+
+    void recordLatePayment(Instant detectedAt) {
+        if (latePaymentDetectedAt == null) {
+            latePaymentDetectedAt = detectedAt;
+        }
+    }
+
+    void recordLatePaymentRefund(Instant refundedAt) {
+        if (latePaymentDetectedAt != null && latePaymentRefundedAt == null) {
+            latePaymentRefundedAt = refundedAt;
+        }
+    }
+
+    boolean hasPendingLatePayment() {
+        return latePaymentDetectedAt != null && latePaymentRefundedAt == null;
     }
 
     void deferReconciliationUntil(Instant nextAttempt) {
