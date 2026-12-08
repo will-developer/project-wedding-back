@@ -124,7 +124,13 @@ class AdminOverviewRepository {
                     count(*) filter (where o.status = 'REFUNDED') as refunded_orders,
                     count(*) filter (where o.status = 'PAID' and o.payment_method = 'PIX') as pix_orders,
                     count(*) filter (where o.status = 'PAID' and o.payment_method = 'CREDIT_CARD') as card_orders,
-                    coalesce(sum(o.total_amount) filter (where o.status = 'PAID'), 0) as paid_order_amount
+                    coalesce(sum(o.total_amount) filter (where o.status = 'PAID'), 0) as paid_order_amount,
+                    count(*) filter (where o.status = 'PAID' and o.payment_adjustment = 'PARTIAL_REFUND') as partial_refund_orders,
+                    coalesce(sum(o.partial_refund_amount) filter (where o.status = 'PAID'
+                        and o.payment_adjustment = 'PARTIAL_REFUND'), 0) as known_partial_refund_amount,
+                    count(*) filter (where o.status <> 'REFUNDED'
+                        and o.payment_adjustment in ('CHARGEBACK_REVIEW', 'CHARGEBACK_SETTLED', 'CHARGEBACK_REIMBURSED'))
+                        as chargeback_orders
                 from gift_order o join invite_group ig on ig.id = o.group_id where ig.event_id = :eventId
                 """).param("eventId", eventId).param("now", now).query(Contributions.class).single();
     }
@@ -152,11 +158,14 @@ class AdminOverviewRepository {
         return jdbc.sql("""
                 select o.id, o.group_id as family_id, ig.group_name as family_name,
                     case when o.late_payment_detected_at is not null and o.late_payment_refunded_at is null
-                        then 'LATE_PAYMENT' else o.status end as status,
+                        then 'LATE_PAYMENT'
+                        when o.status = 'REFUNDED' then o.status
+                        else coalesce(o.payment_adjustment, o.status) end as status,
                     o.total_amount as amount, o.created_at,
                     (o.status = 'AWAITING_PAYMENT' and o.expires_at <= :now) as reservation_expired
                 from gift_order o join invite_group ig on ig.id = o.group_id
                 where ig.event_id = :eventId and (o.status in ('AWAITING_PAYMENT', 'REFUNDED')
+                    or o.payment_adjustment is not null
                     or (o.late_payment_detected_at is not null and o.late_payment_refunded_at is null))
                 order by (o.late_payment_detected_at is not null and o.late_payment_refunded_at is null) desc,
                     reservation_expired desc, o.created_at desc, o.id limit 6
@@ -210,11 +219,12 @@ class AdminOverviewRepository {
     List<OrderItem> orders(UUID groupId, int limit) {
         return jdbc.sql("""
                 select o.id, i.id as item_id, i.gift_name, i.quantity,
-                    case when o.late_payment_refunded_at is not null then 'REFUNDED'
+                    case when o.late_payment_refunded_at is not null or o.status = 'REFUNDED' then 'REFUNDED'
                         when o.late_payment_detected_at is not null then 'LATE_PAYMENT'
-                        else o.status end as status,
+                        else coalesce(o.payment_adjustment, o.status) end as status,
                     o.payment_method as method,
-                    o.total_amount as amount, o.created_at, p.gateway_order_id, donor.name as donor_name
+                    o.total_amount as amount, o.created_at, p.gateway_order_id, donor.name as donor_name,
+                    case when o.status = 'PAID' then o.partial_refund_amount end as partial_refund_amount
                 from gift_order o join gift_order_item i on i.order_id = o.id
                 left join guest donor on donor.id = o.donor_guest_id and donor.group_id = o.group_id
                 left join lateral (
