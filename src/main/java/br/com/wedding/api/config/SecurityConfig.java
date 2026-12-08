@@ -98,7 +98,8 @@ public class SecurityConfig {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.csrfTokenRepository(tokens).ignoringRequestMatchers(
-                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/webhooks/mercado-pago")))
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/webhooks/mercado-pago"),
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/internal/checkout/reconcile")))
                 .securityContext(context -> context.securityContextRepository(contexts))
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
@@ -107,6 +108,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/csrf", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/guest/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/webhooks/mercado-pago").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/internal/checkout/reconcile").permitAll()
                         .requestMatchers("/api/auth/me", "/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/guest/**").hasRole("GUEST")
                         .anyRequest().denyAll())

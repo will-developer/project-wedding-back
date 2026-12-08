@@ -27,6 +27,7 @@ app:
     access-token: ${MERCADO_PAGO_ACCESS_TOKEN:}
     webhook-secret: ${MERCADO_PAGO_WEBHOOK_SECRET:}
     scheduling-enabled: ${MERCADO_PAGO_SCHEDULING_ENABLED:true}
+    reconciliation-token: ${MERCADO_PAGO_RECONCILIATION_TOKEN:}
     pix-enabled: ${MERCADO_PAGO_PIX_ENABLED:false}
     exclude-wallet: ${MERCADO_PAGO_EXCLUDE_WALLET:false}
     pix-fee-percent: ${MERCADO_PAGO_PIX_FEE_PERCENT:}
