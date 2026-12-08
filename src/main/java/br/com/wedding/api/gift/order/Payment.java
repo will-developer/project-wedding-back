@@ -47,7 +47,11 @@ class Payment {
     }
 
     void attachCheckout(String gatewayOrderId, String checkoutUrl) {
-        this.gatewayOrderId = gatewayOrderId;
+        bindGatewayOrder(gatewayOrderId);
         this.checkoutUrl = checkoutUrl;
+    }
+
+    void bindGatewayOrder(String gatewayOrderId) {
+        this.gatewayOrderId = gatewayOrderId;
     }
 }

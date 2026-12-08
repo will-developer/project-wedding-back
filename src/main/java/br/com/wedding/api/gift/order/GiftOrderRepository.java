@@ -16,6 +16,16 @@ interface GiftOrderRepository extends JpaRepository<GiftOrder, UUID> {
 
     Optional<GiftOrder> findByGroupIdAndRequestId(UUID groupId, UUID requestId);
 
+    @Query("""
+            select o.id from GiftOrder o
+            where (o.status = br.com.wedding.api.gift.order.GiftOrderStatus.AWAITING_PAYMENT
+                or (o.status = br.com.wedding.api.gift.order.GiftOrderStatus.PAID and o.createdAt >= :paidSince))
+                and (o.nextReconcileAt is null or o.nextReconcileAt <= :now)
+            order by case when o.status = br.com.wedding.api.gift.order.GiftOrderStatus.AWAITING_PAYMENT then 0 else 1 end,
+                coalesce(o.nextReconcileAt, o.createdAt), o.id
+            """)
+    List<UUID> findDueForBackgroundReconciliation(Instant now, Instant paidSince, Pageable page);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from GiftOrder o where o.id = :id")
     Optional<GiftOrder> lockById(UUID id);

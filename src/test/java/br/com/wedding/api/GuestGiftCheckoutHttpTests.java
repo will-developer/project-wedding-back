@@ -48,6 +48,7 @@ import br.com.wedding.api.payment.mercadopago.MercadoPagoCheckoutClient;
 import br.com.wedding.api.payment.mercadopago.MercadoPagoCheckoutException;
 import br.com.wedding.api.payment.mercadopago.dto.MercadoPagoOrderResponse;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -68,6 +69,7 @@ import org.springframework.test.web.servlet.ResultActions;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {"spring.flyway.enabled=true", "app.mercado-pago.pix-enabled=true",
     "app.mercado-pago.pix-fee-percent=1", "app.mercado-pago.credit-card-interest-free-installments=0",
+    "app.mercado-pago.scheduling-enabled=false",
     "app.mercado-pago.credit-card-fee-percent=5", "app.mercado-pago.webhook-secret=checkout-test-secret"})
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -92,6 +94,8 @@ class GuestGiftCheckoutHttpTests {
     private GiftCategoryRepository categories;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private br.com.wedding.api.gift.order.GiftCheckoutReconciliation reconciliation;
     @MockitoBean
     private MercadoPagoCheckoutClient mercadoPago;
 
@@ -106,8 +110,14 @@ class GuestGiftCheckoutHttpTests {
                 .ceremonyLocation("Venue").ceremonyMapsUrl("https://www.google.com/maps")
                 .rsvpDeadline(LocalDate.of(2027, 10, 23)).createdAt(Instant.now()).build());
         category = categories.saveAndFlush(new GiftCategory(UUID.randomUUID(), event, "Kitchen", 0));
+    }
+
+    @BeforeEach
+    void prepareGroup() {
+        jdbc.update("update gift_order set next_reconcile_at = now() + interval '1 day'");
+        String code = UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
         InviteGroup group = groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
-                .groupName("Family").inviteCode("A1B2C3").createdAt(Instant.now()).build());
+                .groupName("Family").inviteCode(code).createdAt(Instant.now()).build());
         guest = UsernamePasswordAuthenticationToken.authenticated(
                 new GuestIdentity(group.getId(), event.getId(), 0), null, createAuthorityList("ROLE_GUEST"));
     }
@@ -326,21 +336,86 @@ class GuestGiftCheckoutHttpTests {
                 .andExpect(status().isUnauthorized());
         assertThat(localStatus(gift)).isEqualTo("AWAITING_PAYMENT");
 
-        notifyOrder(remote.getId()).andExpect(status().isOk());
+        notifyOrder(remote.getId(), "approval").andExpect(status().isOk());
+        notifyOrder(remote.getId(), "approval").andExpect(status().isOk());
+        assertThat(localStatus(gift)).isEqualTo("AWAITING_PAYMENT");
+        assertThat(jdbc.queryForObject("select count(*) from mercado_pago_notification where gateway_order_id = ?",
+                Integer.class, remote.getId())).isEqualTo(1);
+        reconciliation.runBackground();
         assertThat(localStatus(gift)).isEqualTo("PAID");
 
         remote.setStatusDetail("partially_refunded");
-        notifyOrder(remote.getId()).andExpect(status().isOk());
+        notifyOrder(remote.getId(), "partial-refund").andExpect(status().isOk());
+        reconciliation.runBackground();
         assertThat(localStatus(gift)).isEqualTo("PAID");
         assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isZero();
 
         remote.setStatus("refunded");
-        notifyOrder(remote.getId()).andExpect(status().isOk());
-        notifyOrder(remote.getId()).andExpect(status().isOk());
+        notifyOrder(remote.getId(), "refund").andExpect(status().isOk());
+        notifyOrder(remote.getId(), "refund").andExpect(status().isOk());
+        reconciliation.runBackground();
         assertThat(localStatus(gift)).isEqualTo("REFUNDED");
         assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isEqualTo(1);
         mvc.perform(get("/api/guest/gifts").with(authentication(guest))).andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == '" + gift.getId() + "')].received").value(false));
+    }
+
+    @Test
+    void recoveredPaymentKeepsItsRemoteIdAndProcessesTheRefund() throws Exception {
+        Gift gift = saveGift(true, 1);
+        MercadoPagoOrderResponse remote = gatewayOrder();
+        when(mercadoPago.isConfigured()).thenReturn(true);
+        when(mercadoPago.createCheckout(any(), eq(gift.getName()), eq(CARD_TOTAL), eq(GiftPaymentMethod.CREDIT_CARD)))
+                .thenAnswer(call -> {
+                    remote.setExternalReference(call.getArgument(0, UUID.class).toString());
+                    throw new MercadoPagoCheckoutException("Temporary failure");
+                });
+        checkout(gift.getId(), UUID.randomUUID()).andExpect(status().isBadGateway());
+        expire(gift);
+        remote.setCheckoutUrl(null);
+        remote.setTotalAmount(CARD_TOTAL);
+        remote.setStatus("processed");
+        remote.setStatusDetail("accredited");
+        when(mercadoPago.findOrderByReference(any(), any())).thenReturn(Optional.of(remote));
+
+        quotes(gift);
+        assertThat(localStatus(gift)).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("select gateway_order_id from payment where id = ?", String.class,
+                UUID.fromString(remote.getExternalReference()))).isEqualTo(remote.getId());
+
+        remote.setStatus("refunded");
+        when(mercadoPago.getOrder(remote.getId())).thenReturn(remote);
+        notifyOrder(remote.getId(), "recovered-refund").andExpect(status().isOk());
+        reconciliation.runBackground();
+        assertThat(localStatus(gift)).isEqualTo("REFUNDED");
+    }
+
+    @Test
+    void retainsAnEarlyNotificationUntilTheRemoteOrderCanBeLinked() throws Exception {
+        Gift gift = saveGift(true, 1);
+        MercadoPagoOrderResponse remote = openGift(gift);
+        UUID paymentId = UUID.fromString(remote.getExternalReference());
+        jdbc.update("update payment set gateway_order_id = null, checkout_url = null where id = ?", paymentId);
+        remote.setStatus("processed");
+        remote.setStatusDetail("accredited");
+        when(mercadoPago.getOrder(remote.getId()))
+                .thenThrow(new MercadoPagoCheckoutException("Temporary failure"))
+                .thenReturn(remote);
+
+        notifyOrder(remote.getId(), "early-approval").andExpect(status().isOk());
+        reconciliation.runBackground();
+        assertThat(localStatus(gift)).isEqualTo("AWAITING_PAYMENT");
+        assertThat(jdbc.queryForObject("""
+                select count(*) from mercado_pago_notification
+                where gateway_order_id = ? and processed_at is null and attempts = 1
+                """, Integer.class, remote.getId())).isEqualTo(1);
+        jdbc.update("update mercado_pago_notification set next_attempt_at = now() where gateway_order_id = ?",
+                remote.getId());
+
+        reconciliation.runBackground();
+        assertThat(localStatus(gift)).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("select gateway_order_id from payment where id = ?", String.class, paymentId))
+                .isEqualTo(remote.getId());
     }
 
     @Test
@@ -457,9 +532,8 @@ class GuestGiftCheckoutHttpTests {
                 .andExpect(status().isOk());
     }
 
-    private ResultActions notifyOrder(String orderId) throws Exception {
+    private ResultActions notifyOrder(String orderId, String requestId) throws Exception {
         String timestamp = "1796356800";
-        String requestId = "request-1";
         String manifest = "id:" + orderId.toLowerCase(Locale.ROOT) + ";request-id:" + requestId + ";ts:" + timestamp + ";";
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec("checkout-test-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));

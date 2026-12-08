@@ -20,12 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class MercadoPagoOrderWebhookController {
 
-    private final GiftCheckoutLifecycleService lifecycle;
+    private final MercadoPagoNotificationService notifications;
     private final String secret;
 
-    MercadoPagoOrderWebhookController(GiftCheckoutLifecycleService lifecycle,
+    MercadoPagoOrderWebhookController(MercadoPagoNotificationService notifications,
             @Value("${app.mercado-pago.webhook-secret}") String secret) {
-        this.lifecycle = lifecycle;
+        this.notifications = notifications;
         this.secret = secret;
     }
 
@@ -41,7 +41,7 @@ class MercadoPagoOrderWebhookController {
                 || !isValid(gatewayId, requestId, signature)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        lifecycle.reconcileNotification(gatewayId.toUpperCase(Locale.ROOT));
+        notifications.enqueue(gatewayId.toUpperCase(Locale.ROOT), requestId);
         return ResponseEntity.ok().build();
     }
 
