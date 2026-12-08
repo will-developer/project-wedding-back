@@ -10,6 +10,7 @@ import br.com.wedding.api.admin.overview.dto.AdminFamiliesResponse.OrderItem;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewReportResponse.Person;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Attendance;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.AttentionOrder;
+import br.com.wedding.api.admin.overview.dto.AdminPaymentReviewsResponse.Review;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Contributions;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Inventory;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.StockItem;
@@ -20,6 +21,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor
 class AdminOverviewRepository {
+
+    private static final String PENDING_PAYMENT_REVIEWS = """
+            from gift_order o join invite_group ig on ig.id = o.group_id
+            where ig.event_id = :eventId
+                and o.late_payment_detected_at is not null and o.late_payment_refunded_at is null
+            """;
 
     private static final String FAMILIES = """
             with event_groups as (
@@ -152,6 +159,23 @@ class AdminOverviewRepository {
                 where g.event_id = :eventId and g.active and g.available_quantity <= 1
                 order by g.available_quantity, r.reserved desc nulls last, g.name, g.id limit 5
                 """).param("eventId", eventId).query(StockItem.class).list();
+    }
+
+    List<Review> paymentReviews(UUID eventId, int size, long offset) {
+        return jdbc.sql("""
+                select o.id as order_id, ig.id as family_id, ig.group_name as family_name,
+                    (select p.gateway_order_id from payment p
+                     where p.order_id = o.id and p.gateway_order_id is not null
+                     order by p.created_at desc, p.id desc limit 1) as gateway_order_id,
+                    o.total_amount as order_amount, o.late_payment_detected_at as detected_at, o.payment_adjustment
+                """ + PENDING_PAYMENT_REVIEWS + """
+                order by o.late_payment_detected_at, o.id limit :size offset :offset
+                """).param("eventId", eventId).param("size", size).param("offset", offset).query(Review.class).list();
+    }
+
+    long countPaymentReviews(UUID eventId) {
+        return jdbc.sql("select count(*) " + PENDING_PAYMENT_REVIEWS)
+                .param("eventId", eventId).query(Long.class).single();
     }
 
     List<AttentionOrder> attention(UUID eventId, OffsetDateTime now) {

@@ -9,6 +9,7 @@ import java.util.UUID;
 import br.com.wedding.api.admin.overview.dto.AdminFamiliesResponse;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewReportResponse;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse;
+import br.com.wedding.api.admin.overview.dto.AdminPaymentReviewsResponse;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteGroupNotFoundException;
 import br.com.wedding.api.event.EventRepository;
@@ -44,6 +45,16 @@ public class AdminOverviewService {
                 .inventory(overview.inventory(eventId))
                 .lowStock(overview.lowStock(eventId))
                 .attention(overview.attention(eventId, timestamp))
+                .build();
+    }
+
+    public AdminPaymentReviewsResponse paymentReviews(UUID eventId, int page, int size) {
+        requireEvent(eventId);
+        return AdminPaymentReviewsResponse.builder()
+                .reviews(overview.paymentReviews(eventId, size, (long) page * size))
+                .page(page)
+                .size(size)
+                .total(overview.countPaymentReviews(eventId))
                 .build();
     }
 
