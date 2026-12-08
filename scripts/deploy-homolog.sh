@@ -2,6 +2,11 @@
 set -euo pipefail
 
 alias_name=homolog
+minimum_safe_version=${HOMOLOG_MINIMUM_SAFE_LAMBDA_VERSION:-}
+if [[ -n "$minimum_safe_version" && ! "$minimum_safe_version" =~ ^[1-9][0-9]*$ ]]; then
+  echo "::error::HOMOLOG_MINIMUM_SAFE_LAMBDA_VERSION must be a published Lambda version number."
+  exit 1
+fi
 package=artifact/wedding-api.zip
 object_key="homolog/${GITHUB_SHA}/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.zip"
 
@@ -58,6 +63,11 @@ for attempt in {1..6}; do
 done
 
 if [[ "$healthy" != true ]]; then
+  if [[ ! "$previous_version" =~ ^[1-9][0-9]*$ || -z "$minimum_safe_version" ]] ||
+     (( previous_version < minimum_safe_version )); then
+    echo "::error::Health check failed. Automatic rollback is unavailable because the previous version is below the verified rollback threshold or the threshold is unset. Inspect homolog before restoring traffic."
+    exit 1
+  fi
   aws lambda update-alias --function-name "$LAMBDA_FUNCTION" --name "$alias_name" \
     --function-version "$previous_version" --revision-id "$updated_revision" \
     --query FunctionVersion --output text
