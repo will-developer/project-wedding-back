@@ -29,6 +29,15 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    private static final Map<String, String> CONSTRAINT_CONFLICT_DETAILS = Map.of(
+            "gift_order_item_gift_fk",
+            "A gift in this category is linked to an order. Move it to another category before deleting.",
+            "gift_category_event_fk",
+            "The gift category changed or is still in use. Refresh the categories before trying again.",
+            "gift_category_event_name_unique", "A gift category with this name already exists in this event.",
+            "event_singleton", "A wedding is already registered. Only one event is allowed.",
+            "invite_group_invite_code_key", "An invitation with this code already exists. Please try again.");
+
     @ExceptionHandler(BadCredentialsException.class)
     public ProblemDetail invalidCredentials() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
@@ -112,34 +121,13 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail persistenceConflict(DataIntegrityViolationException exception) {
-        Throwable cause = exception;
-        while (cause != null) {
-            if (cause instanceof ConstraintViolationException violation
-                    && "gift_order_item_gift_fk".equals(violation.getConstraintName())) {
-                return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                        "A gift in this category is linked to an order. Move it to another category before deleting.");
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
+                String detail = CONSTRAINT_CONFLICT_DETAILS.get(violation.getConstraintName());
+                if (detail != null) {
+                    return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail);
+                }
             }
-            if (cause instanceof ConstraintViolationException violation
-                    && "gift_category_event_fk".equals(violation.getConstraintName())) {
-                return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                        "The gift category changed or is still in use. Refresh the categories before trying again.");
-            }
-            if (cause instanceof ConstraintViolationException violation
-                    && "gift_category_event_name_unique".equals(violation.getConstraintName())) {
-                return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                        "A gift category with this name already exists in this event.");
-            }
-            if (cause instanceof ConstraintViolationException violation
-                    && "event_singleton".equals(violation.getConstraintName())) {
-                return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                        "A wedding is already registered. Only one event is allowed.");
-            }
-            if (cause instanceof ConstraintViolationException violation
-                    && "invite_group_invite_code_key".equals(violation.getConstraintName())) {
-                return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                        "An invitation with this code already exists. Please try again.");
-            }
-            cause = cause.getCause();
         }
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
                 "The data could not be saved.");
