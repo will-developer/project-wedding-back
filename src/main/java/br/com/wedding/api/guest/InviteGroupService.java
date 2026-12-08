@@ -34,7 +34,7 @@ public class InviteGroupService {
     private final InviteGroupRepository groups;
     private final GuestRepository guests;
     private final InviteCodeGenerator codeGenerator;
-    private final GuestService guestService;
+    private final GuestResponseMapper guestResponses;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -202,7 +202,7 @@ public class InviteGroupService {
                 .inviteCode(savedGuests.stream().anyMatch(guest -> !guest.isSupplier()) ? group.getInviteCode() : null)
                 .notes(group.getNotes())
                 .createdAt(group.getCreatedAt())
-                .guests(savedGuests.stream().map(guestService::toAdminResponse).toList())
+                .guests(savedGuests.stream().map(guestResponses::toAdminResponse).toList())
                 .build();
     }
 }

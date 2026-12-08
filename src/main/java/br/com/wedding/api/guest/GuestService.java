@@ -28,6 +28,7 @@ public class GuestService {
     private final GuestRepository guests;
     private final InviteGroupRepository groups;
     private final Clock clock;
+    private final GuestResponseMapper responses;
 
     @Transactional(readOnly = true)
     public GuestInvitationResponse invitation(GuestIdentity identity) {
@@ -49,7 +50,7 @@ public class GuestService {
                         .build())
                 .groupName(group.getGroupName())
                 .guests(guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId()).stream()
-                        .map(this::toResponse)
+                        .map(responses::toGuestResponse)
                         .toList())
                 .build();
     }
@@ -68,7 +69,7 @@ public class GuestService {
         }
 
         saveResponse(guest, attending, now);
-        return toResponse(guest);
+        return responses.toGuestResponse(guest);
     }
 
     @Transactional
@@ -76,7 +77,7 @@ public class GuestService {
         Guest guest = guests.findByIdAndGroupEventId(guestId, eventId)
                 .orElseThrow(GuestNotFoundException::new);
         saveResponse(guest, attending, clock.instant());
-        return toAdminResponse(guest);
+        return responses.toAdminResponse(guest);
     }
 
     private void saveResponse(Guest guest, boolean attending, Instant now) {
@@ -86,34 +87,5 @@ public class GuestService {
             guest.setRespondedAt(now);
             guests.save(guest);
         }
-    }
-
-    AdminGuestResponse toAdminResponse(Guest guest) {
-        return AdminGuestResponse.builder()
-                .id(guest.getId())
-                .name(guest.getName())
-                .child(guest.isChild())
-                .supplier(guest.isSupplier())
-                .rsvpStatus(resolveRsvpStatus(guest).getDatabaseValue())
-                .respondedAt(guest.getRespondedAt())
-                .build();
-    }
-
-    public RsvpStatus resolveRsvpStatus(Guest guest) {
-        if (guest.getRsvpStatus() == RsvpStatus.PENDING
-                && LocalDate.now(clock).isAfter(guest.getGroup().getEvent().getRsvpDeadline())) {
-            return RsvpStatus.EXPIRED;
-        }
-        return guest.getRsvpStatus();
-    }
-
-    private GuestResponse toResponse(Guest guest) {
-        return GuestResponse.builder()
-                .id(guest.getId())
-                .name(guest.getName())
-                .child(guest.isChild())
-                .rsvpStatus(resolveRsvpStatus(guest).getDatabaseValue())
-                .respondedAt(guest.getRespondedAt())
-                .build();
     }
 }
