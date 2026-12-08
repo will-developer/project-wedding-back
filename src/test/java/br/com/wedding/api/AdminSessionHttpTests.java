@@ -97,6 +97,13 @@ class AdminSessionHttpTests {
     }
 
     @Test
+    void rejectedCsrfRequestUsesTheDefaultAnonymousSessionTimeout() throws Exception {
+        assertThat(login("will", PASSWORD, null).statusCode()).isEqualTo(403);
+        assertThat(jdbc.queryForObject("SELECT max_inactive_interval FROM spring_session",
+                Integer.class)).isEqualTo(900);
+    }
+
+    @Test
     void loginAndLogoutRequireCsrfToken() throws Exception {
         assertThat(login("will", PASSWORD, null).statusCode()).isEqualTo(403);
         assertThat(login("will", PASSWORD, csrf()).statusCode()).isEqualTo(204);

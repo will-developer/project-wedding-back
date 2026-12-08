@@ -4,7 +4,7 @@ spring:
   flyway:
     enabled: false
   session:
-    timeout: 7d
+    timeout: 15m
     jdbc:
       initialize-schema: never
   jpa:
@@ -22,6 +22,7 @@ server:
         same-site: lax
 
 app:
+  admin-session-timeout: ${ADMIN_SESSION_TIMEOUT:7d}
   mercado-pago:
     base-url: ${MERCADO_PAGO_BASE_URL:https://api.mercadopago.com}
     access-token: ${MERCADO_PAGO_ACCESS_TOKEN:}

@@ -50,7 +50,7 @@ public class SecurityConfig {
     private final int sessionTimeoutSeconds;
 
     public SecurityConfig(@Value("${app.cors.allowed-origins}") String[] allowedOrigins,
-            @Value("${spring.session.timeout}") String sessionTimeout) {
+            @Value("${app.admin-session-timeout}") String sessionTimeout) {
         this.allowedOrigins = allowedOrigins;
         this.sessionTimeoutSeconds = toIntExact(detectAndParse(sessionTimeout).toSeconds());
     }
