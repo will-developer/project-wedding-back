@@ -31,6 +31,8 @@ class GiftCheckoutReservationService {
 
     private static final Duration RESERVATION_DURATION = Duration.ofHours(1);
     private static final int MAX_OPEN_CHECKOUTS = 3;
+    private static final int MAX_ALIASES_PER_ORDER = 5;
+    private static final int MAX_ALIASES_PER_GROUP_PER_HOUR = 12;
     private static final PageRequest FIRST_ORDER = PageRequest.ofSize(1);
 
     private final InviteGroupRepository groups;
@@ -114,7 +116,13 @@ class GiftCheckoutReservationService {
             throw new GiftCheckoutConflictException("This group already has an open checkout for this gift.",
                     "gift_checkout_already_open");
         }
-        orders.bindResumedRequest(order.getGroupId(), requestId, order.getId());
+        if (orders.countOrderAliases(order.getId(), MAX_ALIASES_PER_ORDER) >= MAX_ALIASES_PER_ORDER
+                || orders.countRecentGroupAliases(order.getGroupId(), now.minus(Duration.ofHours(1)),
+                        MAX_ALIASES_PER_GROUP_PER_HOUR) >= MAX_ALIASES_PER_GROUP_PER_HOUR) {
+            throw new GiftCheckoutConflictException("This group has reached the checkout retry limit.",
+                    "gift_checkout_retry_limit");
+        }
+        orders.bindResumedRequest(order.getGroupId(), requestId, order.getId(), now);
         return order.getId();
     }
 

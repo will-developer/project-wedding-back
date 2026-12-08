@@ -173,6 +173,34 @@ class GuestGiftCheckoutHttpTests {
     }
 
     @Test
+    void limitsNewRetryKeysPerOrderAndFamilyAndPreservesPreviouslyAcceptedKeys() throws Exception {
+        Gift gift = saveGift(true, 2);
+        openGift(gift);
+        UUID first = UUID.randomUUID();
+        checkout(gift.getId(), first).andExpect(status().isCreated());
+        for (int index = 0; index < 4; index++) {
+            checkout(gift.getId(), UUID.randomUUID()).andExpect(status().isCreated());
+        }
+        checkout(gift.getId(), UUID.randomUUID()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("gift_checkout_retry_limit"));
+        checkout(gift.getId(), first).andExpect(status().isCreated());
+        assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isEqualTo(1);
+
+        Gift secondGift = saveGift(true, 1);
+        openGift(secondGift);
+        for (int index = 0; index < 4; index++) {
+            checkout(secondGift.getId(), UUID.randomUUID()).andExpect(status().isCreated());
+        }
+        Gift thirdGift = saveGift(true, 1);
+        openGift(thirdGift);
+        for (int index = 0; index < 3; index++) {
+            checkout(thirdGift.getId(), UUID.randomUUID()).andExpect(status().isCreated());
+        }
+        checkout(thirdGift.getId(), UUID.randomUUID()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("gift_checkout_retry_limit"));
+    }
+
+    @Test
     void resumedCheckoutKeyStaysBoundAfterOrderIsPaid() throws Exception {
         Gift gift = saveGift(true, 2);
         MercadoPagoOrderResponse remote = openGift(gift);

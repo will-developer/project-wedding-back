@@ -26,10 +26,28 @@ interface GiftOrderRepository extends JpaRepository<GiftOrder, UUID> {
 
     @Modifying
     @Query(value = """
-            insert into gift_order_request_alias (group_id, request_id, order_id)
-            values (:groupId, :requestId, :orderId)
+            insert into gift_order_request_alias (group_id, request_id, order_id, created_at)
+            values (:groupId, :requestId, :orderId, :now)
             """, nativeQuery = true)
-    void bindResumedRequest(UUID groupId, UUID requestId, UUID orderId);
+    void bindResumedRequest(UUID groupId, UUID requestId, UUID orderId, Instant now);
+
+    @Query(value = """
+            select count(*) from (
+                select 1 from gift_order_request_alias where order_id = :orderId limit :limit
+            ) aliases
+            """, nativeQuery = true)
+    int countOrderAliases(UUID orderId, int limit);
+
+    @Query(value = """
+            select count(*) from (
+                select 1 from gift_order_request_alias alias
+                join gift_order orders on orders.id = alias.order_id
+                where alias.group_id = :groupId
+                    and (alias.created_at >= :since or (alias.created_at is null and orders.created_at >= :since))
+                limit :limit
+            ) aliases
+            """, nativeQuery = true)
+    int countRecentGroupAliases(UUID groupId, Instant since, int limit);
 
     long countByGroupIdAndStatus(UUID groupId, GiftOrderStatus status);
 
