@@ -54,8 +54,16 @@ public final class ApplicationExceptions {
     }
 
     public static class GiftCheckoutConflictException extends RuntimeException {
+        @Getter
+        private final String code;
+
         public GiftCheckoutConflictException(String message) {
+            this(message, null);
+        }
+
+        public GiftCheckoutConflictException(String message, String code) {
             super(message);
+            this.code = code;
         }
     }
 

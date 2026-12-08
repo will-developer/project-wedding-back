@@ -5,6 +5,7 @@ import java.util.UUID;
 import br.com.wedding.api.gift.order.dto.CreateGiftCheckoutRequest;
 import br.com.wedding.api.gift.order.dto.GiftCheckoutQuotesResponse;
 import br.com.wedding.api.gift.order.dto.GiftCheckoutResponse;
+import br.com.wedding.api.gift.order.dto.GiftPaymentReviewResponse;
 import br.com.wedding.api.guest.access.GuestIdentity;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,12 @@ import org.springframework.web.bind.annotation.RestController;
 class GuestGiftCheckoutController {
 
     private final GiftCheckoutService checkout;
+
+    @GetMapping("/payment-review")
+    public ResponseEntity<GiftPaymentReviewResponse> paymentReview(@AuthenticationPrincipal GuestIdentity identity) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(GiftPaymentReviewResponse.builder()
+                .paymentUnderReview(checkout.hasPaymentUnderReview(identity)).build());
+    }
 
     @GetMapping("/quotes")
     public ResponseEntity<GiftCheckoutQuotesResponse> quotes(@AuthenticationPrincipal GuestIdentity identity,

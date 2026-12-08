@@ -26,6 +26,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class GiftOrder {
 
+    enum PaymentAdjustment { PARTIAL_REFUND, CHARGEBACK_REVIEW, CHARGEBACK_SETTLED, CHARGEBACK_REIMBURSED }
+
     @Id
     private UUID id;
 
@@ -56,6 +58,19 @@ class GiftOrder {
 
     private Instant nextReconcileAt;
 
+    private Instant latePaymentDetectedAt;
+
+    private Instant latePaymentRefundedAt;
+
+    private Instant unconfirmedCancellationAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private PaymentAdjustment paymentAdjustment;
+
+    @Column(precision = 14, scale = 2)
+    private BigDecimal partialRefundAmount;
+
     @OneToMany(mappedBy = "order", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<GiftOrderItem> items;
 
@@ -82,8 +97,39 @@ class GiftOrder {
         status = GiftOrderStatus.CANCELED;
     }
 
+    void markCancellationUnconfirmed(Instant now) {
+        unconfirmedCancellationAt = now;
+    }
+
+    void clearUnconfirmedCancellation() {
+        unconfirmedCancellationAt = null;
+    }
+
     void markRefunded() {
         status = GiftOrderStatus.REFUNDED;
+    }
+
+    void recordLatePayment(Instant detectedAt) {
+        if (latePaymentDetectedAt == null) {
+            latePaymentDetectedAt = detectedAt;
+        }
+    }
+
+    void recordLatePaymentRefund(Instant refundedAt) {
+        if (latePaymentDetectedAt != null && latePaymentRefundedAt == null) {
+            latePaymentRefundedAt = refundedAt;
+        }
+    }
+
+    boolean hasPendingLatePayment() {
+        return latePaymentDetectedAt != null && latePaymentRefundedAt == null;
+    }
+
+    void recordPaymentAdjustment(PaymentAdjustment adjustment, BigDecimal refundedAmount) {
+        paymentAdjustment = adjustment;
+        if (refundedAmount != null && (partialRefundAmount == null || refundedAmount.compareTo(partialRefundAmount) > 0)) {
+            partialRefundAmount = refundedAmount;
+        }
     }
 
     void deferReconciliationUntil(Instant nextAttempt) {

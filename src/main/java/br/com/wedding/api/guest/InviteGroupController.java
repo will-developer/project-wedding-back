@@ -48,4 +48,9 @@ public class InviteGroupController {
         inviteGroupService.deleteGroup(eventId, groupId);
         return ResponseEntity.noContent().build();
     }
+
+    @PostMapping("/{groupId}/rotate-code")
+    public ResponseEntity<InviteGroupResponse> rotateCode(@PathVariable UUID eventId, @PathVariable UUID groupId) {
+        return ResponseEntity.ok(inviteGroupService.rotateCode(eventId, groupId));
+    }
 }

@@ -53,6 +53,9 @@ public class AdminOverviewResponse {
         private final long pixOrders;
         private final long cardOrders;
         private final BigDecimal paidOrderAmount;
+        private final long partialRefundOrders;
+        private final BigDecimal knownPartialRefundAmount;
+        private final long chargebackOrders;
     }
 
     @Getter

@@ -59,20 +59,7 @@ public class MercadoPagoCheckoutClient {
         }
 
         String reference = attemptId.toString();
-        String price = amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
-        MercadoPagoOrderItemRequest item = MercadoPagoOrderItemRequest.builder()
-                .title(giftName)
-                .unitPrice(price)
-                .quantity(1)
-                .build();
-        CreateMercadoPagoOrderRequest order = CreateMercadoPagoOrderRequest.builder()
-                .type("online")
-                .processingMode("manual")
-                .externalReference(reference)
-                .totalAmount(price)
-                .items(List.of(item))
-                .config(paymentConfig(method))
-                .build();
+        CreateMercadoPagoOrderRequest order = buildOrderRequest(reference, giftName, amount, method);
         MercadoPagoOrderResponse response;
         try {
             response = createOrRecover(order, reference);
@@ -103,6 +90,24 @@ public class MercadoPagoCheckoutClient {
         return response;
     }
 
+    private CreateMercadoPagoOrderRequest buildOrderRequest(String reference, String giftName, BigDecimal amount,
+            GiftPaymentMethod method) {
+        String price = amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        MercadoPagoOrderItemRequest item = MercadoPagoOrderItemRequest.builder()
+                .title(giftName)
+                .unitPrice(price)
+                .quantity(1)
+                .build();
+        return CreateMercadoPagoOrderRequest.builder()
+                .type("online")
+                .processingMode("manual")
+                .externalReference(reference)
+                .totalAmount(price)
+                .items(List.of(item))
+                .config(paymentConfig(method))
+                .build();
+    }
+
     private MercadoPagoOrderResponse createOrRecover(CreateMercadoPagoOrderRequest order, String reference) {
         try {
             return postOrder(order, reference);
@@ -122,10 +127,7 @@ public class MercadoPagoCheckoutClient {
             if (existing != null) {
                 return existing;
             }
-            // The same recovery key is shared by all retries of this reservation.
-            String recoveryKey = UUID.nameUUIDFromBytes(
-                    ("mercado-pago-checkout-recovery:" + reference).getBytes(StandardCharsets.UTF_8)).toString();
-            return postOrder(order, recoveryKey);
+            throw new MercadoPagoCheckoutException("The original Mercado Pago order is still being reconciled.");
         }
     }
 

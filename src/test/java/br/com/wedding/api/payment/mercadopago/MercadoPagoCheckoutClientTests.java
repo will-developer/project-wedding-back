@@ -120,25 +120,16 @@ class MercadoPagoCheckoutClientTests {
     }
 
     @Test
-    void retriesARejectedKeyWithOneStableRecoveryKeyWhenNoOrderExists() {
+    void keepsTheOriginalReferenceWhenTheProviderHasNotIndexedTheOrder() {
         String reference = ATTEMPT_ID.toString();
-        String recoveryKey = UUID.nameUUIDFromBytes(
-                ("mercado-pago-checkout-recovery:" + reference).getBytes(StandardCharsets.UTF_8)).toString();
 
         server.expect(requestTo(ORDERS_URL)).andExpect(method(HttpMethod.POST))
                 .andExpect(header("X-Idempotency-Key", reference)).andRespond(reusedKey());
         server.expect(requestTo(startsWith(ORDERS_URL + "?"))).andExpect(method(HttpMethod.GET))
                 .andExpect(queryParam("external_reference", reference))
                 .andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo(ORDERS_URL)).andExpect(method(HttpMethod.POST))
-                .andExpect(header("X-Idempotency-Key", recoveryKey))
-                .andExpect(jsonPath("$.external_reference").value(reference))
-                .andRespond(withSuccess("""
-                        {"id":"ORDTST123","checkout_url":"%s"}
-                        """.formatted(CHECKOUT_URL), MediaType.APPLICATION_JSON));
-
-        assertThat(checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN, GiftPaymentMethod.CREDIT_CARD)
-                .getCheckoutUrl()).isEqualTo(URI.create(CHECKOUT_URL));
+        assertThatThrownBy(() -> checkout.createCheckout(ATTEMPT_ID, "Presente de teste", BigDecimal.TEN,
+                GiftPaymentMethod.CREDIT_CARD)).isInstanceOf(MercadoPagoCheckoutException.class);
         server.verify();
     }
 

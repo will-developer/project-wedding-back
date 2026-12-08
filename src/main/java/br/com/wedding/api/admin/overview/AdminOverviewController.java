@@ -7,6 +7,7 @@ import br.com.wedding.api.admin.overview.AdminOverviewService.RsvpFilter;
 import br.com.wedding.api.admin.overview.dto.AdminFamiliesResponse;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewReportResponse;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse;
+import br.com.wedding.api.admin.overview.dto.AdminPaymentReviewsResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -39,6 +40,13 @@ public class AdminOverviewController {
             @RequestParam(defaultValue = "0") @Min(0) int page, @RequestParam(defaultValue = "12") @Min(1) @Max(50) int size) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(overview.families(eventId, search, gift, rsvp, supplierOnly, page, size));
+    }
+
+    @GetMapping("/payment-reviews")
+    public ResponseEntity<AdminPaymentReviewsResponse> paymentReviews(@PathVariable UUID eventId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "12") @Min(1) @Max(50) int size) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(overview.paymentReviews(eventId, page, size));
     }
 
     @GetMapping("/families/{familyId}")

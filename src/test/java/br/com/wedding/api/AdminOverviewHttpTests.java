@@ -72,6 +72,7 @@ class AdminOverviewHttpTests {
     void requiresAnAdminSession() throws Exception {
         mvc.perform(get(route())).andExpect(status().isUnauthorized());
         mvc.perform(get(route() + "/report")).andExpect(status().isUnauthorized());
+        mvc.perform(get(route() + "/payment-reviews")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -79,6 +80,26 @@ class AdminOverviewHttpTests {
     void deniesGuests() throws Exception {
         mvc.perform(get(route())).andExpect(status().isForbidden());
         mvc.perform(get(route() + "/report")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "overview-admin", roles = "ADMIN")
+    void paymentReviewQueueIncludesCasesBeyondTheOverviewPreview() throws Exception {
+        for (int index = 0; index < 8; index++) {
+            order(family, "CANCELED", true);
+        }
+        jdbc.sql("""
+                update gift_order set late_payment_detected_at = created_at
+                where group_id = :groupId
+                """).param("groupId", family.getId()).update();
+
+        mvc.perform(get(route() + "/payment-reviews").param("page", "1").param("size", "6"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.total").value(8))
+                .andExpect(jsonPath("$.reviews.length()").value(2))
+                .andExpect(jsonPath("$.reviews[0].familyName").value("Família Silva"))
+                .andExpect(jsonPath("$.reviews[0].orderId").isNotEmpty());
     }
 
     @Test

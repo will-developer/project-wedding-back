@@ -34,7 +34,7 @@ public class InviteGroupService {
     private final InviteGroupRepository groups;
     private final GuestRepository guests;
     private final InviteCodeGenerator codeGenerator;
-    private final GuestService guestService;
+    private final GuestResponseMapper guestResponses;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -86,7 +86,16 @@ public class InviteGroupService {
         List<Guest> members = guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId());
         Guest guest = requireMember(members, guestId);
         guest.setSupplier(supplier);
-        if (!supplier && group.getInviteCode() == null) {
+        synchronizeInviteCode(group, members);
+        return toResponse(group, members);
+    }
+
+    @Transactional
+    public InviteGroupResponse rotateCode(@NotNull UUID eventId, @NotNull UUID groupId) {
+        InviteGroup group = groups.lockByIdAndEventId(groupId, eventId).orElseThrow(InviteGroupNotFoundException::new);
+        List<Guest> members = guests.findAllByGroupIdOrderByNameAscIdAsc(groupId);
+        if (members.stream().anyMatch(member -> !member.isSupplier())) {
+            retainRevokedCode(group);
             group.assignInviteCode(generateAvailableCode());
         }
         return toResponse(group, members);
@@ -101,6 +110,7 @@ public class InviteGroupService {
                     "The invitation group has gift orders.");
         }
         guests.deleteAll(guests.findAllByGroupIdOrderByNameAscIdAsc(groupId));
+        retainRevokedCode(group);
         groups.delete(group);
     }
 
@@ -118,7 +128,25 @@ public class InviteGroupService {
                     "The guest is linked to gift orders.");
         }
         guests.delete(guest);
-        return toResponse(group, members.stream().filter(member -> !member.getId().equals(guestId)).toList());
+        List<Guest> remaining = members.stream().filter(member -> !member.getId().equals(guestId)).toList();
+        synchronizeInviteCode(group, remaining);
+        return toResponse(group, remaining);
+    }
+
+    private void synchronizeInviteCode(InviteGroup group, List<Guest> members) {
+        boolean hasGuests = members.stream().anyMatch(member -> !member.isSupplier());
+        if (hasGuests && group.getInviteCode() == null) {
+            group.assignInviteCode(generateAvailableCode());
+        } else if (!hasGuests && group.getInviteCode() != null) {
+            retainRevokedCode(group);
+            group.assignInviteCode(null);
+        }
+    }
+
+    private void retainRevokedCode(InviteGroup group) {
+        if (group.getInviteCode() != null) {
+            groups.revokeCode(group.getInviteCode());
+        }
     }
 
     private InviteGroup lockGroupForGuest(UUID eventId, UUID guestId) {
@@ -149,7 +177,7 @@ public class InviteGroupService {
         String code;
         do {
             code = codeGenerator.generate();
-        } while (groups.existsByInviteCode(code));
+        } while (groups.existsByInviteCode(code) || groups.isRevokedCode(code));
         return code;
     }
 
@@ -174,7 +202,7 @@ public class InviteGroupService {
                 .inviteCode(savedGuests.stream().anyMatch(guest -> !guest.isSupplier()) ? group.getInviteCode() : null)
                 .notes(group.getNotes())
                 .createdAt(group.getCreatedAt())
-                .guests(savedGuests.stream().map(guestService::toAdminResponse).toList())
+                .guests(savedGuests.stream().map(guestResponses::toAdminResponse).toList())
                 .build();
     }
 }

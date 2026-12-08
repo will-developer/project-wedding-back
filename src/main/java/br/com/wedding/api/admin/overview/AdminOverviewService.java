@@ -6,9 +6,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
+import br.com.wedding.api.admin.overview.AdminOverviewRepository.FamilyFilter;
 import br.com.wedding.api.admin.overview.dto.AdminFamiliesResponse;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewReportResponse;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse;
+import br.com.wedding.api.admin.overview.dto.AdminPaymentReviewsResponse;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.EventNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.InviteGroupNotFoundException;
 import br.com.wedding.api.event.EventRepository;
@@ -47,15 +49,25 @@ public class AdminOverviewService {
                 .build();
     }
 
+    public AdminPaymentReviewsResponse paymentReviews(UUID eventId, int page, int size) {
+        requireEvent(eventId);
+        return AdminPaymentReviewsResponse.builder()
+                .reviews(overview.paymentReviews(eventId, size, (long) page * size))
+                .page(page)
+                .size(size)
+                .total(overview.countPaymentReviews(eventId))
+                .build();
+    }
+
     public AdminFamiliesResponse families(UUID eventId, String search, GiftFilter gift, RsvpFilter rsvp,
             boolean supplierOnly, int page, int size) {
         requireEvent(eventId);
-        String query = search.strip();
+        FamilyFilter filter = new FamilyFilter(eventId, search.strip(), gift.name(), rsvp.name(), supplierOnly);
         return AdminFamiliesResponse.builder()
-                .families(overview.families(eventId, query, gift.name(), rsvp.name(), supplierOnly, size, (long) page * size))
+                .families(overview.families(filter, size, (long) page * size))
                 .page(page)
                 .size(size)
-                .total(overview.countFamilies(eventId, query, gift.name(), rsvp.name(), supplierOnly))
+                .total(overview.countFamilies(filter))
                 .build();
     }
 
@@ -75,12 +87,12 @@ public class AdminOverviewService {
     public AdminOverviewReportResponse report(UUID eventId, String search, GiftFilter gift, RsvpFilter rsvp,
             boolean supplierOnly) {
         var event = events.findById(eventId).orElseThrow(EventNotFoundException::new);
-        String query = search.strip();
+        FamilyFilter filter = new FamilyFilter(eventId, search.strip(), gift.name(), rsvp.name(), supplierOnly);
         return AdminOverviewReportResponse.builder()
                 .eventTitle(event.getTitle())
                 .generatedAt(clock.instant())
-                .families(overview.reportFamilies(eventId, query, gift.name(), rsvp.name(), supplierOnly))
-                .people(overview.reportPeople(eventId, query, gift.name(), rsvp.name(), supplierOnly))
+                .families(overview.reportFamilies(filter))
+                .people(overview.reportPeople(filter))
                 .build();
     }
 

@@ -10,16 +10,24 @@ import br.com.wedding.api.admin.overview.dto.AdminFamiliesResponse.OrderItem;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewReportResponse.Person;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Attendance;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.AttentionOrder;
+import br.com.wedding.api.admin.overview.dto.AdminPaymentReviewsResponse.Review;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Contributions;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Inventory;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.StockItem;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
 class AdminOverviewRepository {
+
+    private static final String PENDING_PAYMENT_REVIEWS = """
+            from gift_order o join invite_group ig on ig.id = o.group_id
+            where ig.event_id = :eventId
+                and o.late_payment_detected_at is not null and o.late_payment_refunded_at is null
+            """;
 
     private static final String FAMILIES = """
             with event_groups as (
@@ -124,7 +132,13 @@ class AdminOverviewRepository {
                     count(*) filter (where o.status = 'REFUNDED') as refunded_orders,
                     count(*) filter (where o.status = 'PAID' and o.payment_method = 'PIX') as pix_orders,
                     count(*) filter (where o.status = 'PAID' and o.payment_method = 'CREDIT_CARD') as card_orders,
-                    coalesce(sum(o.total_amount) filter (where o.status = 'PAID'), 0) as paid_order_amount
+                    coalesce(sum(o.total_amount) filter (where o.status = 'PAID'), 0) as paid_order_amount,
+                    count(*) filter (where o.status = 'PAID' and o.payment_adjustment = 'PARTIAL_REFUND') as partial_refund_orders,
+                    coalesce(sum(o.partial_refund_amount) filter (where o.status = 'PAID'
+                        and o.payment_adjustment = 'PARTIAL_REFUND'), 0) as known_partial_refund_amount,
+                    count(*) filter (where o.status <> 'REFUNDED'
+                        and o.payment_adjustment in ('CHARGEBACK_REVIEW', 'CHARGEBACK_SETTLED', 'CHARGEBACK_REIMBURSED'))
+                        as chargeback_orders
                 from gift_order o join invite_group ig on ig.id = o.group_id where ig.event_id = :eventId
                 """).param("eventId", eventId).param("now", now).query(Contributions.class).single();
     }
@@ -148,33 +162,57 @@ class AdminOverviewRepository {
                 """).param("eventId", eventId).query(StockItem.class).list();
     }
 
+    List<Review> paymentReviews(UUID eventId, int size, long offset) {
+        return jdbc.sql("""
+                select o.id as order_id, ig.id as family_id, ig.group_name as family_name,
+                    (select p.gateway_order_id from payment p
+                     where p.order_id = o.id and p.gateway_order_id is not null
+                     order by p.created_at desc, p.id desc limit 1) as gateway_order_id,
+                    o.total_amount as order_amount, o.late_payment_detected_at as detected_at, o.payment_adjustment
+                """ + PENDING_PAYMENT_REVIEWS + """
+                order by o.late_payment_detected_at, o.id limit :size offset :offset
+                """).param("eventId", eventId).param("size", size).param("offset", offset).query(Review.class).list();
+    }
+
+    long countPaymentReviews(UUID eventId) {
+        return jdbc.sql("select count(*) " + PENDING_PAYMENT_REVIEWS)
+                .param("eventId", eventId).query(Long.class).single();
+    }
+
     List<AttentionOrder> attention(UUID eventId, OffsetDateTime now) {
         return jdbc.sql("""
-                select o.id, o.group_id as family_id, ig.group_name as family_name, o.status,
+                select o.id, o.group_id as family_id, ig.group_name as family_name,
+                    case when o.late_payment_detected_at is not null and o.late_payment_refunded_at is null
+                        then 'LATE_PAYMENT'
+                        when o.status = 'REFUNDED' then o.status
+                        else coalesce(o.payment_adjustment, o.status) end as status,
                     o.total_amount as amount, o.created_at,
                     (o.status = 'AWAITING_PAYMENT' and o.expires_at <= :now) as reservation_expired
                 from gift_order o join invite_group ig on ig.id = o.group_id
-                where ig.event_id = :eventId and o.status in ('AWAITING_PAYMENT', 'REFUNDED')
-                order by reservation_expired desc, o.created_at desc, o.id limit 6
+                where ig.event_id = :eventId and (o.status in ('AWAITING_PAYMENT', 'REFUNDED')
+                    or o.payment_adjustment is not null
+                    or (o.late_payment_detected_at is not null and o.late_payment_refunded_at is null))
+                order by (o.late_payment_detected_at is not null and o.late_payment_refunded_at is null) desc,
+                    reservation_expired desc, o.created_at desc, o.id limit 6
                 """).param("eventId", eventId).param("now", now).query(AttentionOrder.class).list();
     }
 
-    List<Family> families(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly, int size, long offset) {
+    List<Family> families(FamilyFilter filter, int size, long offset) {
         return filteredFamilies("select * " + FAMILY_FILTERS + " order by lower(name), id limit :size offset :offset",
-                eventId, search, gift, rsvp, supplierOnly).param("size", size).param("offset", offset).query(Family.class).list();
+                filter).param("size", size).param("offset", offset).query(Family.class).list();
     }
 
-    long countFamilies(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly) {
-        return filteredFamilies("select count(*) " + FAMILY_FILTERS, eventId, search, gift, rsvp, supplierOnly)
+    long countFamilies(FamilyFilter filter) {
+        return filteredFamilies("select count(*) " + FAMILY_FILTERS, filter)
                 .query(Long.class).single();
     }
 
-    List<Family> reportFamilies(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly) {
-        return filteredFamilies("select * " + FAMILY_FILTERS + " order by lower(name), id",
-                eventId, search, gift, rsvp, supplierOnly).query(Family.class).list();
+    List<Family> reportFamilies(FamilyFilter filter) {
+        return filteredFamilies("select * " + FAMILY_FILTERS + " order by lower(name), id", filter)
+                .query(Family.class).list();
     }
 
-    List<Person> reportPeople(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly) {
+    List<Person> reportPeople(FamilyFilter filter) {
         return filteredFamilies(", selected as (select id, name " + FAMILY_FILTERS + """
                 ), gifts_by_person as (
                     select o.group_id, o.donor_guest_id, count(*) as paid_orders
@@ -187,13 +225,25 @@ class AdminOverviewRepository {
                 from selected s join guest g on g.group_id = s.id
                 left join gifts_by_person p on p.group_id = s.id and p.donor_guest_id = g.id
                 order by lower(s.name), s.id, lower(g.name), g.id
-                """, eventId, search, gift, rsvp, supplierOnly).query(Person.class).list();
+                """, filter).query(Person.class).list();
     }
 
-    private JdbcClient.StatementSpec filteredFamilies(String query, UUID eventId, String search, String gift, String rsvp,
-            boolean supplierOnly) {
-        return jdbc.sql(FAMILY_ROWS + query).param("eventId", eventId)
-                .param("search", search).param("gift", gift).param("rsvp", rsvp).param("supplierOnly", supplierOnly);
+    private JdbcClient.StatementSpec filteredFamilies(String query, FamilyFilter filter) {
+        return jdbc.sql(FAMILY_ROWS + query)
+                .param("eventId", filter.getEventId())
+                .param("search", filter.getSearch())
+                .param("gift", filter.getGift())
+                .param("rsvp", filter.getRsvp())
+                .param("supplierOnly", filter.isSupplierOnly());
+    }
+
+    @Value
+    static class FamilyFilter {
+        UUID eventId;
+        String search;
+        String gift;
+        String rsvp;
+        boolean supplierOnly;
     }
 
     List<Member> members(UUID groupId) {
@@ -205,8 +255,13 @@ class AdminOverviewRepository {
 
     List<OrderItem> orders(UUID groupId, int limit) {
         return jdbc.sql("""
-                select o.id, i.id as item_id, i.gift_name, i.quantity, o.status, o.payment_method as method,
-                    o.total_amount as amount, o.created_at, p.gateway_order_id, donor.name as donor_name
+                select o.id, i.id as item_id, i.gift_name, i.quantity,
+                    case when o.late_payment_refunded_at is not null or o.status = 'REFUNDED' then 'REFUNDED'
+                        when o.late_payment_detected_at is not null then 'LATE_PAYMENT'
+                        else coalesce(o.payment_adjustment, o.status) end as status,
+                    o.payment_method as method,
+                    o.total_amount as amount, o.created_at, p.gateway_order_id, donor.name as donor_name,
+                    case when o.status = 'PAID' then o.partial_refund_amount end as partial_refund_amount
                 from gift_order o join gift_order_item i on i.order_id = o.id
                 left join guest donor on donor.id = o.donor_guest_id and donor.group_id = o.group_id
                 left join lateral (

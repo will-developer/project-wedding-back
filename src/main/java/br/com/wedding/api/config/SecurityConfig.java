@@ -7,6 +7,7 @@ import java.util.List;
 
 import br.com.wedding.api.admin.ActiveAdminSessionFilter;
 import br.com.wedding.api.admin.AdminAccountRepository;
+import br.com.wedding.api.guest.access.ActiveGuestSessionFilter;
 import br.com.wedding.api.guest.access.GuestAccessProperties;
 import br.com.wedding.api.guest.access.GuestAccessService;
 import br.com.wedding.api.guest.access.GuestLoginAttemptService;
@@ -49,7 +50,7 @@ public class SecurityConfig {
     private final int sessionTimeoutSeconds;
 
     public SecurityConfig(@Value("${app.cors.allowed-origins}") String[] allowedOrigins,
-            @Value("${spring.session.timeout}") String sessionTimeout) {
+            @Value("${app.admin-session-timeout}") String sessionTimeout) {
         this.allowedOrigins = allowedOrigins;
         this.sessionTimeoutSeconds = toIntExact(detectAndParse(sessionTimeout).toSeconds());
     }
@@ -92,11 +93,13 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AdminAccountRepository accounts,
-            SecurityContextRepository contexts, CsrfTokenRepository tokens, GuestLoginFilter guestLoginFilter) throws Exception {
+            SecurityContextRepository contexts, CsrfTokenRepository tokens, GuestLoginFilter guestLoginFilter,
+            GuestAccessService guestAccess) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.csrfTokenRepository(tokens).ignoringRequestMatchers(
-                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/webhooks/mercado-pago")))
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/webhooks/mercado-pago"),
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/internal/checkout/reconcile")))
                 .securityContext(context -> context.securityContextRepository(contexts))
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
@@ -105,6 +108,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/csrf", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/guest/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/webhooks/mercado-pago").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/internal/checkout/reconcile").permitAll()
                         .requestMatchers("/api/auth/me", "/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/guest/**").hasRole("GUEST")
                         .anyRequest().denyAll())
@@ -126,6 +130,7 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, exception) ->
                                 response.setStatus(HttpServletResponse.SC_FORBIDDEN)))
                 .addFilterBefore(new ActiveAdminSessionFilter(accounts), AuthorizationFilter.class)
+                .addFilterBefore(new ActiveGuestSessionFilter(guestAccess), AuthorizationFilter.class)
                 .addFilterBefore(guestLoginFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

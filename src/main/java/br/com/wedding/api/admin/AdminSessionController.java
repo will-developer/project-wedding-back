@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/auth")
 public class AdminSessionController {
-
     @GetMapping("/csrf")
     public ResponseEntity<CsrfResponse> csrf(CsrfToken token) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())

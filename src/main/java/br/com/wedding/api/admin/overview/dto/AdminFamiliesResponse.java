@@ -67,5 +67,6 @@ public class AdminFamiliesResponse {
         private final OffsetDateTime createdAt;
         private final String gatewayOrderId;
         private final String donorName;
+        private final BigDecimal partialRefundAmount;
     }
 }
