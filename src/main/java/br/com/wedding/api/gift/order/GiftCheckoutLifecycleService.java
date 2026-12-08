@@ -1,14 +1,17 @@
 package br.com.wedding.api.gift.order;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.UUID;
 
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCheckoutConflictException;
 import br.com.wedding.api.gift.GiftRepository;
+import br.com.wedding.api.gift.order.GiftOrder.PaymentAdjustment;
 import br.com.wedding.api.gift.order.dto.GiftCheckoutResponse;
 import br.com.wedding.api.payment.mercadopago.MercadoPagoCheckoutClient;
 import br.com.wedding.api.payment.mercadopago.MercadoPagoCheckoutException;
@@ -142,6 +145,7 @@ class GiftCheckoutLifecycleService {
     }
 
     private void applyRemoteStatus(GiftOrder order, MercadoPagoOrderResponse remote) {
+        recordPaymentAdjustment(order, remote);
         if (order.getStatus() == GiftOrderStatus.CANCELED) {
             if ("processed".equals(remote.getStatus()) && isAccredited(remote)
                     && order.getLatePaymentDetectedAt() == null) {
@@ -180,6 +184,35 @@ class GiftCheckoutLifecycleService {
         }
     }
 
+    private void recordPaymentAdjustment(GiftOrder order, MercadoPagoOrderResponse remote) {
+        if ("charged_back".equals(remote.getStatus())) {
+            PaymentAdjustment adjustment = switch (remote.getStatusDetail() == null ? "" : remote.getStatusDetail()) {
+                case "settled" -> PaymentAdjustment.CHARGEBACK_SETTLED;
+                case "reimbursed" -> PaymentAdjustment.CHARGEBACK_REIMBURSED;
+                default -> PaymentAdjustment.CHARGEBACK_REVIEW;
+            };
+            order.recordPaymentAdjustment(adjustment, null);
+        } else if ("processed".equals(remote.getStatus()) && "partially_refunded".equals(remote.getStatusDetail())) {
+            order.recordPaymentAdjustment(PaymentAdjustment.PARTIAL_REFUND, partialRefundAmount(remote, order));
+        }
+    }
+
+    private BigDecimal partialRefundAmount(MercadoPagoOrderResponse remote, GiftOrder order) {
+        if (remote.getTransactions() == null || remote.getTransactions().getRefunds() == null) {
+            return null;
+        }
+        var countedIds = new HashSet<String>();
+        BigDecimal amount = BigDecimal.ZERO;
+        for (var refund : remote.getTransactions().getRefunds()) {
+            if (refund != null && "processed".equals(refund.getStatus()) && refund.getId() != null
+                    && !refund.getId().isBlank() && refund.getAmount() != null && refund.getAmount().signum() > 0
+                    && refund.getAmount().stripTrailingZeros().scale() <= 2
+                    && countedIds.add(refund.getId())) {
+                amount = amount.add(refund.getAmount());
+            }
+        }
+        return amount.signum() > 0 && amount.compareTo(order.getTotalAmount()) < 0 ? amount : null;
+    }
     private boolean isAccredited(MercadoPagoOrderResponse remote) {
         return "accredited".equals(remote.getStatusDetail()) || "partially_refunded".equals(remote.getStatusDetail());
     }

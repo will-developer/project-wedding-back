@@ -2,6 +2,7 @@ package br.com.wedding.api.payment.mercadopago.dto;
 
 import java.net.URI;
 import java.math.BigDecimal;
+import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -28,4 +29,22 @@ public class MercadoPagoOrderResponse {
 
     @JsonProperty("checkout_url")
     private URI checkoutUrl;
+
+    private Transactions transactions;
+
+    @Getter
+    @Setter
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Transactions {
+        private List<Refund> refunds;
+    }
+
+    @Getter
+    @Setter
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Refund {
+        private String id;
+        private String status;
+        private BigDecimal amount;
+    }
 }

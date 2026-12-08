@@ -451,9 +451,29 @@ class GuestGiftCheckoutHttpTests {
         assertThat(localStatus(gift)).isEqualTo("PAID");
 
         remote.setStatusDetail("partially_refunded");
+        var refund = new MercadoPagoOrderResponse.Refund();
+        refund.setId("partial-refund-1");
+        refund.setStatus("processed");
+        refund.setAmount(new BigDecimal("12.34"));
+        var transactions = new MercadoPagoOrderResponse.Transactions();
+        transactions.setRefunds(java.util.List.of(refund, refund));
+        remote.setTransactions(transactions);
         notifyOrder(remote.getId(), "partial-refund").andExpect(status().isOk());
         reconciliation.runBackground();
         assertThat(localStatus(gift)).isEqualTo("PAID");
+        UUID paymentId = UUID.fromString(remote.getExternalReference());
+        assertThat(jdbc.queryForObject("select partial_refund_amount from gift_order where id = "
+                + "(select order_id from payment where id = ?)", BigDecimal.class, paymentId))
+                .isEqualByComparingTo("12.34");
+        assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isZero();
+
+        remote.setStatus("charged_back");
+        remote.setStatusDetail("in_process");
+        notifyOrder(remote.getId(), "chargeback").andExpect(status().isOk());
+        reconciliation.runBackground();
+        assertThat(jdbc.queryForObject("select payment_adjustment from gift_order where id = "
+                + "(select order_id from payment where id = ?)", String.class, paymentId))
+                .isEqualTo("CHARGEBACK_REVIEW");
         assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isZero();
 
         remote.setStatus("refunded");

@@ -26,6 +26,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class GiftOrder {
 
+    enum PaymentAdjustment { PARTIAL_REFUND, CHARGEBACK_REVIEW, CHARGEBACK_SETTLED, CHARGEBACK_REIMBURSED }
+
     @Id
     private UUID id;
 
@@ -61,6 +63,13 @@ class GiftOrder {
     private Instant latePaymentRefundedAt;
 
     private Instant unconfirmedCancellationAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private PaymentAdjustment paymentAdjustment;
+
+    @Column(precision = 14, scale = 2)
+    private BigDecimal partialRefundAmount;
 
     @OneToMany(mappedBy = "order", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<GiftOrderItem> items;
@@ -114,6 +123,13 @@ class GiftOrder {
 
     boolean hasPendingLatePayment() {
         return latePaymentDetectedAt != null && latePaymentRefundedAt == null;
+    }
+
+    void recordPaymentAdjustment(PaymentAdjustment adjustment, BigDecimal refundedAmount) {
+        paymentAdjustment = adjustment;
+        if (refundedAmount != null && (partialRefundAmount == null || refundedAmount.compareTo(partialRefundAmount) > 0)) {
+            partialRefundAmount = refundedAmount;
+        }
     }
 
     void deferReconciliationUntil(Instant nextAttempt) {
