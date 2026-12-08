@@ -15,6 +15,7 @@ import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Contributions
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.Inventory;
 import br.com.wedding.api.admin.overview.dto.AdminOverviewResponse.StockItem;
 import lombok.RequiredArgsConstructor;
+import lombok.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -196,22 +197,22 @@ class AdminOverviewRepository {
                 """).param("eventId", eventId).param("now", now).query(AttentionOrder.class).list();
     }
 
-    List<Family> families(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly, int size, long offset) {
+    List<Family> families(FamilyFilter filter, int size, long offset) {
         return filteredFamilies("select * " + FAMILY_FILTERS + " order by lower(name), id limit :size offset :offset",
-                eventId, search, gift, rsvp, supplierOnly).param("size", size).param("offset", offset).query(Family.class).list();
+                filter).param("size", size).param("offset", offset).query(Family.class).list();
     }
 
-    long countFamilies(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly) {
-        return filteredFamilies("select count(*) " + FAMILY_FILTERS, eventId, search, gift, rsvp, supplierOnly)
+    long countFamilies(FamilyFilter filter) {
+        return filteredFamilies("select count(*) " + FAMILY_FILTERS, filter)
                 .query(Long.class).single();
     }
 
-    List<Family> reportFamilies(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly) {
-        return filteredFamilies("select * " + FAMILY_FILTERS + " order by lower(name), id",
-                eventId, search, gift, rsvp, supplierOnly).query(Family.class).list();
+    List<Family> reportFamilies(FamilyFilter filter) {
+        return filteredFamilies("select * " + FAMILY_FILTERS + " order by lower(name), id", filter)
+                .query(Family.class).list();
     }
 
-    List<Person> reportPeople(UUID eventId, String search, String gift, String rsvp, boolean supplierOnly) {
+    List<Person> reportPeople(FamilyFilter filter) {
         return filteredFamilies(", selected as (select id, name " + FAMILY_FILTERS + """
                 ), gifts_by_person as (
                     select o.group_id, o.donor_guest_id, count(*) as paid_orders
@@ -224,13 +225,25 @@ class AdminOverviewRepository {
                 from selected s join guest g on g.group_id = s.id
                 left join gifts_by_person p on p.group_id = s.id and p.donor_guest_id = g.id
                 order by lower(s.name), s.id, lower(g.name), g.id
-                """, eventId, search, gift, rsvp, supplierOnly).query(Person.class).list();
+                """, filter).query(Person.class).list();
     }
 
-    private JdbcClient.StatementSpec filteredFamilies(String query, UUID eventId, String search, String gift, String rsvp,
-            boolean supplierOnly) {
-        return jdbc.sql(FAMILY_ROWS + query).param("eventId", eventId)
-                .param("search", search).param("gift", gift).param("rsvp", rsvp).param("supplierOnly", supplierOnly);
+    private JdbcClient.StatementSpec filteredFamilies(String query, FamilyFilter filter) {
+        return jdbc.sql(FAMILY_ROWS + query)
+                .param("eventId", filter.getEventId())
+                .param("search", filter.getSearch())
+                .param("gift", filter.getGift())
+                .param("rsvp", filter.getRsvp())
+                .param("supplierOnly", filter.isSupplierOnly());
+    }
+
+    @Value
+    static class FamilyFilter {
+        UUID eventId;
+        String search;
+        String gift;
+        String rsvp;
+        boolean supplierOnly;
     }
 
     List<Member> members(UUID groupId) {
