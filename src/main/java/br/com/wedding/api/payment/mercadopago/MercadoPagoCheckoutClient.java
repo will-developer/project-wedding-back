@@ -59,20 +59,7 @@ public class MercadoPagoCheckoutClient {
         }
 
         String reference = attemptId.toString();
-        String price = amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
-        MercadoPagoOrderItemRequest item = MercadoPagoOrderItemRequest.builder()
-                .title(giftName)
-                .unitPrice(price)
-                .quantity(1)
-                .build();
-        CreateMercadoPagoOrderRequest order = CreateMercadoPagoOrderRequest.builder()
-                .type("online")
-                .processingMode("manual")
-                .externalReference(reference)
-                .totalAmount(price)
-                .items(List.of(item))
-                .config(paymentConfig(method))
-                .build();
+        CreateMercadoPagoOrderRequest order = buildOrderRequest(reference, giftName, amount, method);
         MercadoPagoOrderResponse response;
         try {
             response = createOrRecover(order, reference);
@@ -101,6 +88,24 @@ public class MercadoPagoCheckoutClient {
             throw new MercadoPagoCheckoutException("Mercado Pago returned an invalid order or checkout URL.");
         }
         return response;
+    }
+
+    private CreateMercadoPagoOrderRequest buildOrderRequest(String reference, String giftName, BigDecimal amount,
+            GiftPaymentMethod method) {
+        String price = amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        MercadoPagoOrderItemRequest item = MercadoPagoOrderItemRequest.builder()
+                .title(giftName)
+                .unitPrice(price)
+                .quantity(1)
+                .build();
+        return CreateMercadoPagoOrderRequest.builder()
+                .type("online")
+                .processingMode("manual")
+                .externalReference(reference)
+                .totalAmount(price)
+                .items(List.of(item))
+                .config(paymentConfig(method))
+                .build();
     }
 
     private MercadoPagoOrderResponse createOrRecover(CreateMercadoPagoOrderRequest order, String reference) {
