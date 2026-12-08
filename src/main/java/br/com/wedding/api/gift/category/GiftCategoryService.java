@@ -27,7 +27,8 @@ public class GiftCategoryService {
     public List<GiftCategoryResponse> list(UUID eventId) {
         if (!events.existsById(eventId)) throw new EventNotFoundException();
         return categories.findAllByEventIdOrderByDisplayOrderAscNameAscIdAsc(eventId).stream()
-                .map(this::toResponse).toList();
+                .map(GiftCategoryResponse::from)
+                .toList();
     }
 
     @Transactional
@@ -35,7 +36,7 @@ public class GiftCategoryService {
         Event event = events.findById(eventId).orElseThrow(EventNotFoundException::new);
         GiftCategory category = new GiftCategory(UUID.randomUUID(), event, request.getName().strip(), request.getDisplayOrder());
         categories.saveAndFlush(category);
-        return toResponse(category);
+        return GiftCategoryResponse.from(category);
     }
 
     @Transactional
@@ -44,7 +45,7 @@ public class GiftCategoryService {
                 .orElseThrow(GiftCategoryNotFoundException::new);
         category.update(request.getName().strip(), request.getDisplayOrder());
         categories.saveAndFlush(category);
-        return toResponse(category);
+        return GiftCategoryResponse.from(category);
     }
 
     @Transactional(readOnly = true)
@@ -63,13 +64,5 @@ public class GiftCategoryService {
         if (gifts.deleteByCategoryAndEvent(categoryId, eventId) != expectedGiftCount) throw new GiftCategoryChangedException();
         categories.delete(category);
         categories.flush();
-    }
-
-    private GiftCategoryResponse toResponse(GiftCategory category) {
-        return GiftCategoryResponse.builder()
-                .id(category.getId())
-                .name(category.getName())
-                .displayOrder(category.getDisplayOrder())
-                .build();
     }
 }

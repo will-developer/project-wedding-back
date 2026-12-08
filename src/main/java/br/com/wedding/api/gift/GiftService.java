@@ -12,7 +12,6 @@ import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCategoryNo
 import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.gift.category.GiftCategoryRepository;
-import br.com.wedding.api.gift.category.GiftCategory;
 import br.com.wedding.api.gift.category.dto.GiftCategoryResponse;
 import br.com.wedding.api.gift.dto.CreateGiftRequest;
 import br.com.wedding.api.gift.dto.GiftResponse;
@@ -48,7 +47,7 @@ public class GiftService {
         return gifts.findAllByEventIdAndActiveTrueOrderByNameAscIdAsc(eventId).stream()
                 .map(gift -> GuestGiftResponse.builder()
                         .id(gift.getId())
-                        .category(toCategoryResponse(gift.getCategory()))
+                        .category(GiftCategoryResponse.from(gift.getCategory()))
                         .name(gift.getName())
                         .description(gift.getDescription())
                         .imageUrl(gift.getImageUrl())
@@ -115,7 +114,7 @@ public class GiftService {
         return GiftResponse.builder()
                 .id(gift.getId())
                 .eventId(gift.getEvent().getId())
-                .category(toCategoryResponse(gift.getCategory()))
+                .category(GiftCategoryResponse.from(gift.getCategory()))
                 .name(gift.getName())
                 .description(gift.getDescription())
                 .imageUrl(gift.getImageUrl())
@@ -123,14 +122,6 @@ public class GiftService {
                 .totalQuantity(gift.getTotalQuantity())
                 .availableQuantity(gift.getAvailableQuantity())
                 .active(gift.isActive())
-                .build();
-    }
-
-    private GiftCategoryResponse toCategoryResponse(GiftCategory category) {
-        return GiftCategoryResponse.builder()
-                .id(category.getId())
-                .name(category.getName())
-                .displayOrder(category.getDisplayOrder())
                 .build();
     }
 }
