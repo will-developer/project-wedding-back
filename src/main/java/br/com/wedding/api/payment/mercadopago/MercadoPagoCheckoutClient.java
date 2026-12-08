@@ -122,10 +122,7 @@ public class MercadoPagoCheckoutClient {
             if (existing != null) {
                 return existing;
             }
-            // The same recovery key is shared by all retries of this reservation.
-            String recoveryKey = UUID.nameUUIDFromBytes(
-                    ("mercado-pago-checkout-recovery:" + reference).getBytes(StandardCharsets.UTF_8)).toString();
-            return postOrder(order, recoveryKey);
+            throw new MercadoPagoCheckoutException("The original Mercado Pago order is still being reconciled.");
         }
     }
 
