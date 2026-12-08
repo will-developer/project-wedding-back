@@ -1,69 +1,74 @@
-# wedding-api
+# Wedding API
 
-API do site do meu casamento: convidados confirmam presença e escolhem presentes de uma
-lista (catálogo de produtos e cotas em dinheiro), com pagamento via Mercado Pago (PIX e
-cartão). Um painel de administrador cadastra convidados e presentes.
+Backend de uma plataforma de casamento que reúne convites, confirmação de
+presença e lista de presentes. O projeto nasceu para organizar meu próprio
+casamento. A ideia é dar aos convidados um lugar para consultar o convite,
+confirmar a presença da família e escolher um presente, enquanto os
+organizadores acompanham os preparativos pelo painel administrativo.
 
-> Projeto pessoal em construção, documentado publicamente como parte do meu aprendizado.
+Este repositório contém a API REST. A interface usada pelos convidados e
+organizadores fica no repositório `project-wedding-front`.
 
-## Status
+## O que a plataforma oferece
 
-🚧 Em desenvolvimento inicial. Ainda não há endpoints públicos.
+### Para convidados
 
-- [x] Esqueleto do projeto (Spring Boot, Maven)
-- [x] Testes com Postgres real via Testcontainers
-- [ ] Ambiente local com Docker
-- [ ] Migration inicial do banco (Flyway)
-- [ ] `/actuator/health` no ar em homologação
-- [ ] Pipeline de CI/CD
-- [ ] Endpoints de convite/RSVP
-- [ ] Integração com Mercado Pago (sandbox)
+- **Convite por família.** Um código dá acesso ao grupo do convidado, às
+  informações da cerimônia e da recepção e ao prazo de confirmação.
+- **Confirmação de presença.** Cada pessoa do grupo tem sua própria resposta.
+  O convidado pode rever as respostas da família até o fim do prazo.
+- **Lista de presentes.** O catálogo mostra as categorias, a disponibilidade
+  e as opções de pagamento. O pagamento é feito no Mercado Pago Checkout Pro,
+  com cartão ou PIX conforme a configuração.
 
-## Stack
+### Para organizadores
 
-- **Java 21** + **Spring Boot**, Maven
-- **PostgreSQL**, com migrations em **Flyway** (schema versionado, sem `ddl-auto` gerando
-  tabelas automaticamente)
-- **JUnit 5** + **Testcontainers** para testes (Postgres real em container, nunca banco em
-  memória)
-- **Spring Security** para autenticação do painel administrativo
+- **Gestão do casamento.** Cadastro do evento, dos grupos de convite, dos
+  convidados e dos fornecedores, com controle de presença e dos códigos de
+  acesso.
+- **Gestão da lista de presentes.** Cadastro e categorização de presentes,
+  controle de estoque e ativação de itens no catálogo.
+- **Acompanhamento pelo painel.** Resumo de confirmações, presentes recebidos
+  e pedidos pendentes, com filtros por família e dados para exportação.
+  Pagamentos em revisão aparecem em uma lista própria.
 
-## Decisões de arquitetura
+## Como o backend funciona
 
-- **O banco não tem valores padrão (`DEFAULT`)** em nenhuma coluna de negócio. IDs,
-  timestamps, status iniciais e configuração de gateway de pagamento são sempre definidos
-  explicitamente pela aplicação. O banco só garante integridade: `NOT NULL`, `CHECK`,
-  `UNIQUE` e chaves estrangeiras.
-- **Estoque de presentes é reservado na criação do pedido**, com atualização condicional
-  atômica (`UPDATE ... WHERE quantidade_disponivel >= :quantidade`), nunca lendo e
-  escrevendo em passos separados.
-- **Cada aviso (webhook) do gateway de pagamento é único** por `(provider,
-  provider_event_id)`. O processamento sempre insere primeiro e só trata quem conseguiu
-  inserir, para tolerar reenvios em paralelo do mesmo aviso.
-- Mais decisões e o porquê de cada uma estão em [`AGENTS.md`](AGENTS.md).
+**Acesso.** Organizadores e convidados têm sessões com permissões distintas.
+O acesso de convidados fica vinculado ao grupo do convite. As sessões são
+persistidas no PostgreSQL com Spring Session JDBC. O login por convite limita
+tentativas e pode exigir um desafio Cloudflare Turnstile.
 
-## Rodando localmente
+**Pedidos e pagamentos.** A API calcula preço e taxas com os dados do
+catálogo e reserva o estoque ao criar um pedido. As requisições de checkout
+usam chaves de idempotência para que uma tentativa repetida possa retomar o
+pedido correspondente. Os dados do cartão ficam no checkout do Mercado Pago.
+A conciliação processa notificações assinadas e acompanha expirações,
+pagamentos em atraso, estornos e chargebacks.
 
-> Ainda não configurado — parte do roadmap acima.
+**Código e persistência.** A organização por domínio separa evento, convidados,
+presentes e administração. Controllers definem o contrato HTTP, serviços
+coordenam regras e transações, e repositórios acessam o banco. Os contratos
+usam DTOs de request e response, com builders Lombok nas respostas adequadas
+a esse formato. O histórico do schema fica nas
+[migrations do Flyway](src/main/resources/db/migration).
 
-Pré-requisitos previstos: Java 21, Docker (para o Postgres local e para os testes com
-Testcontainers).
+## Tecnologias e entrega
 
-```bash
-./mvnw verify
-```
+| Área | Tecnologias |
+| --- | --- |
+| API | Java 21, Spring Boot 4, Spring MVC e Lombok |
+| Segurança e sessões | Spring Security, Spring Session JDBC e Cloudflare Turnstile |
+| Dados | PostgreSQL 18, Spring Data JPA e Flyway |
+| Pagamentos | Mercado Pago Checkout Pro |
+| Build e testes | Maven Wrapper, JUnit e Testcontainers |
+| Entrega | GitHub Actions e AWS Lambda |
 
-Roda a suíte de testes, incluindo os testes de integração com um Postgres real via
-Testcontainers. Requer o Docker em execução.
-
-## Ambientes
-
-| Ambiente | Onde roda | Banco |
-|---|---|---|
-| Local | Máquina do desenvolvedor (Docker) | Postgres em container |
-| Homologação | Render (free tier) | Neon (free tier) |
-| Produção | AWS Lambda | Neon |
+Os testes de integração usam PostgreSQL em container e simulam as respostas
+HTTP do Mercado Pago. O [workflow do backend](.github/workflows/backend.yml)
+valida o projeto, empacota a aplicação para AWS Lambda e aplica as migrations
+antes do deploy de homologação.
 
 ## Licença
 
-Projeto pessoal, sem licença de reuso definida.
+Este repositório ainda não tem uma licença definida.
