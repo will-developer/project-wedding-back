@@ -30,15 +30,17 @@ public class GiftCheckoutReconciliation {
 
     @Scheduled(fixedDelayString = "${app.mercado-pago.reconciliation-interval:PT15S}",
             initialDelayString = "${app.mercado-pago.reconciliation-interval:PT15S}")
-    public void runBackground() {
+    public boolean runBackground() {
         if (!mercadoPago.isConfigured()) {
-            return;
+            return false;
         }
+        boolean completed = true;
         try {
             for (int processed = 0; processed < BATCH_SIZE && notifications.processNext(); processed++) {
                 // Each iteration claims and processes one notification in its own transaction.
             }
         } catch (RuntimeException e) {
+            completed = false;
             log.error("Payment notification worker could not complete the batch", e);
         }
         var now = clock.instant();
@@ -46,9 +48,11 @@ public class GiftCheckoutReconciliation {
             try {
                 lifecycle.reconcile(id);
             } catch (RuntimeException e) {
+                completed = false;
                 log.error("Could not complete scheduled reconciliation for gift order {}", id, e);
             }
         }
+        return completed;
     }
 
     public void reconcileDue(UUID eventId, UUID priorityGroupId) {

@@ -29,7 +29,8 @@ class CheckoutReconciliationController {
         if (!MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8))) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        reconciliation.runBackground();
-        return ResponseEntity.noContent().build();
+        return reconciliation.runBackground()
+                ? ResponseEntity.noContent().build()
+                : ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
     }
 }

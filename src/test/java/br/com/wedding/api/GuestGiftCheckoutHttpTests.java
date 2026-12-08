@@ -375,6 +375,12 @@ class GuestGiftCheckoutHttpTests {
     }
 
     @Test
+    void externalReconciliationReportsUnavailableWhenProviderIsNotConfigured() throws Exception {
+        mvc.perform(post(RECONCILE).header("X-Reconciliation-Token", "checkout-worker-test-token"))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
     void externalWorkerRecordsLatePaymentAndClearsReviewOnRefundWithoutRestoringStockAgain() throws Exception {
         Gift gift = saveGift(true, 1);
         MercadoPagoOrderResponse remote = openGift(gift);
