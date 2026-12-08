@@ -60,6 +60,8 @@ class GiftOrder {
 
     private Instant latePaymentRefundedAt;
 
+    private Instant unconfirmedCancellationAt;
+
     @OneToMany(mappedBy = "order", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<GiftOrderItem> items;
 
@@ -84,6 +86,14 @@ class GiftOrder {
 
     void markCanceled() {
         status = GiftOrderStatus.CANCELED;
+    }
+
+    void markCancellationUnconfirmed(Instant now) {
+        unconfirmedCancellationAt = now;
+    }
+
+    void clearUnconfirmedCancellation() {
+        unconfirmedCancellationAt = null;
     }
 
     void markRefunded() {

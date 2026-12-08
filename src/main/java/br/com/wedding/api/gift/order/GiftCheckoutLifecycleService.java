@@ -25,6 +25,7 @@ class GiftCheckoutLifecycleService {
 
     private static final Duration RECHECK_DELAY = Duration.ofMinutes(1);
     private static final Duration PAID_RECHECK_DELAY = Duration.ofDays(1);
+    private static final Duration UNCONFIRMED_RECHECK_DELAY = Duration.ofMinutes(15);
 
     private final GiftOrderRepository orders;
     private final PaymentRepository payments;
@@ -69,13 +70,18 @@ class GiftCheckoutLifecycleService {
         GiftOrder order = orders.tryLockById(orderId).orElse(null);
         Instant now = clock.instant();
         if (order == null || (order.getStatus() != GiftOrderStatus.AWAITING_PAYMENT
-                && order.getStatus() != GiftOrderStatus.PAID && !order.hasPendingLatePayment())
+                && order.getStatus() != GiftOrderStatus.PAID && !order.hasPendingLatePayment()
+                && order.getUnconfirmedCancellationAt() == null)
                 || (order.getNextReconcileAt() != null && order.getNextReconcileAt().isAfter(now))) {
             return;
         }
         boolean awaitingPayment = order.getStatus() == GiftOrderStatus.AWAITING_PAYMENT;
         boolean expired = awaitingPayment && !now.isBefore(order.getExpiresAt());
-        Instant nextCheck = now.plus(awaitingPayment ? RECHECK_DELAY : PAID_RECHECK_DELAY);
+        Duration delay = awaitingPayment ? RECHECK_DELAY : PAID_RECHECK_DELAY;
+        if (order.getUnconfirmedCancellationAt() != null) {
+            delay = UNCONFIRMED_RECHECK_DELAY;
+        }
+        Instant nextCheck = now.plus(delay);
         order.deferReconciliationUntil(!awaitingPayment || expired || order.getExpiresAt().isAfter(nextCheck)
                 ? nextCheck : order.getExpiresAt());
         try {
@@ -118,13 +124,17 @@ class GiftCheckoutLifecycleService {
         if (result.isEmpty()) {
             if (order.getStatus() == GiftOrderStatus.AWAITING_PAYMENT) {
                 closeAndRestore(order);
+                var now = clock.instant();
+                order.markCancellationUnconfirmed(now);
+                order.deferReconciliationUntil(now.plus(UNCONFIRMED_RECHECK_DELAY));
             }
             return;
         }
         MercadoPagoOrderResponse remote = result.get();
         verifyAndBind(order, payment, remote);
 
-        if (expired && ("created".equals(remote.getStatus()) || "action_required".equals(remote.getStatus()))) {
+        if ((expired || order.getUnconfirmedCancellationAt() != null)
+                && ("created".equals(remote.getStatus()) || "action_required".equals(remote.getStatus()))) {
             remote = mercadoPago.cancelOrder(remote.getId());
             verifyAndBind(order, payment, remote);
         }
@@ -136,10 +146,17 @@ class GiftCheckoutLifecycleService {
             if ("processed".equals(remote.getStatus()) && isAccredited(remote)
                     && order.getLatePaymentDetectedAt() == null) {
                 order.recordLatePayment(clock.instant());
+                order.clearUnconfirmedCancellation();
                 order.deferReconciliationUntil(clock.instant().plus(PAID_RECHECK_DELAY));
                 log.warn("Provider processed an already canceled gift order: local={}, remote={}", order.getId(), remote.getId());
             } else if ("refunded".equals(remote.getStatus())) {
                 order.recordLatePaymentRefund(clock.instant());
+                order.clearUnconfirmedCancellation();
+            } else if (switch (remote.getStatus()) {
+                case "canceled", "expired", "failed" -> true;
+                default -> false;
+            }) {
+                order.clearUnconfirmedCancellation();
             }
             return;
         }

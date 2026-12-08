@@ -21,6 +21,7 @@ public class GiftCheckoutReconciliation {
     private static final int BATCH_SIZE = 20;
     private static final PageRequest BACKGROUND_BATCH = PageRequest.ofSize(BATCH_SIZE);
     private static final Duration PAID_RECHECK_WINDOW = Duration.ofDays(90);
+    private static final Duration UNCONFIRMED_CANCELLATION_WINDOW = Duration.ofDays(2);
 
     private final GiftOrderRepository orders;
     private final GiftCheckoutLifecycleService lifecycle;
@@ -44,7 +45,8 @@ public class GiftCheckoutReconciliation {
             log.error("Payment notification worker could not complete the batch", e);
         }
         var now = clock.instant();
-        for (UUID id : orders.findDueForBackgroundReconciliation(now, now.minus(PAID_RECHECK_WINDOW), BACKGROUND_BATCH)) {
+        for (UUID id : orders.findDueForBackgroundReconciliation(now, now.minus(PAID_RECHECK_WINDOW),
+                now.minus(UNCONFIRMED_CANCELLATION_WINDOW), BACKGROUND_BATCH)) {
             try {
                 lifecycle.reconcile(id);
             } catch (RuntimeException e) {

@@ -362,8 +362,12 @@ class GuestGiftCheckoutHttpTests {
     void restoresExpiredReservationWithoutCheckoutOnlyAfterSearchingItsReference() throws Exception {
         Gift gift = saveGift(true, 1);
         when(mercadoPago.isConfigured()).thenReturn(true);
+        MercadoPagoOrderResponse remote = gatewayOrder();
         when(mercadoPago.createCheckout(any(), eq(gift.getName()), eq(CARD_TOTAL), eq(GiftPaymentMethod.CREDIT_CARD)))
-                .thenThrow(new MercadoPagoCheckoutException("Temporary failure"));
+                .thenAnswer(call -> {
+                    remote.setExternalReference(call.getArgument(0, UUID.class).toString());
+                    throw new MercadoPagoCheckoutException("Temporary failure");
+                });
         checkout(gift.getId(), UUID.randomUUID()).andExpect(status().isBadGateway());
         assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isZero();
         expire(gift);
@@ -372,6 +376,18 @@ class GuestGiftCheckoutHttpTests {
         quotes(gift).andExpect(jsonPath("$.available").value(true));
         assertThat(localStatus(gift)).isEqualTo("CANCELED");
         verify(mercadoPago).findOrderByReference(any(), any());
+
+        remote.setTotalAmount(CARD_TOTAL);
+        remote.setStatus("processed");
+        remote.setStatusDetail("accredited");
+        when(mercadoPago.findOrderByReference(any(), any())).thenReturn(Optional.of(remote));
+        jdbc.update("update gift_order set next_reconcile_at = now() where id = "
+                + "(select order_id from payment where id = ?)", UUID.fromString(remote.getExternalReference()));
+        assertThat(reconciliation.runBackground()).isTrue();
+        mvc.perform(get(ROUTE + "/payment-review").with(authentication(guest)))
+                .andExpect(jsonPath("$.paymentUnderReview").value(true));
+        assertThat(localStatus(gift)).isEqualTo("CANCELED");
+        assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isEqualTo(1);
     }
 
     @Test
