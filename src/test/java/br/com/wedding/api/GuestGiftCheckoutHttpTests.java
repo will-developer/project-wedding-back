@@ -165,8 +165,29 @@ class GuestGiftCheckoutHttpTests {
         String retryResponse = checkout(gift.getId(), key).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         assertThat(retryResponse).isEqualTo(firstResponse);
-        checkout(gift.getId(), UUID.randomUUID()).andExpect(status().isConflict());
+        assertThat(checkout(gift.getId(), UUID.randomUUID()).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).isEqualTo(firstResponse);
         checkout(saveGift(true, 1).getId(), key).andExpect(status().isConflict());
+        verify(mercadoPago).createCheckout(any(UUID.class), eq(gift.getName()), eq(CARD_TOTAL), eq(GiftPaymentMethod.CREDIT_CARD));
+    }
+
+    @Test
+    void resumedCheckoutKeyStaysBoundAfterOrderIsPaid() throws Exception {
+        Gift gift = saveGift(true, 2);
+        MercadoPagoOrderResponse remote = openGift(gift);
+        UUID resumedKey = UUID.randomUUID();
+        checkout(gift.getId(), resumedKey).andExpect(status().isCreated());
+
+        remote.setStatus("processed");
+        remote.setStatusDetail("accredited");
+        when(mercadoPago.getOrder(remote.getId())).thenReturn(remote);
+        jdbc.update("update gift_order set next_reconcile_at = now() where id = "
+                + "(select order_id from payment where id = ?)", UUID.fromString(remote.getExternalReference()));
+        mvc.perform(get("/api/guest/gifts").with(authentication(guest))).andExpect(status().isOk());
+        assertThat(localStatus(gift)).isEqualTo("PAID");
+
+        checkout(gift.getId(), resumedKey).andExpect(status().isConflict());
+        assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isEqualTo(1);
         verify(mercadoPago).createCheckout(any(UUID.class), eq(gift.getName()), eq(CARD_TOTAL), eq(GiftPaymentMethod.CREDIT_CARD));
     }
 
@@ -416,6 +437,34 @@ class GuestGiftCheckoutHttpTests {
         assertThat(localStatus(gift)).isEqualTo("PAID");
         assertThat(jdbc.queryForObject("select gateway_order_id from payment where id = ?", String.class, paymentId))
                 .isEqualTo(remote.getId());
+    }
+
+    @Test
+    void keepsTheReservationWhenAnAlreadyLinkedCheckoutUrlCannotBeRecovered() throws Exception {
+        Gift gift = saveGift(true, 1);
+        MercadoPagoOrderResponse remote = openGift(gift);
+        UUID paymentId = UUID.fromString(remote.getExternalReference());
+        jdbc.update("update payment set checkout_url = null where id = ?", paymentId);
+        when(mercadoPago.createCheckout(eq(paymentId), eq(gift.getName()), eq(CARD_TOTAL), eq(GiftPaymentMethod.CREDIT_CARD)))
+                .thenThrow(new MercadoPagoCheckoutException.Rejected());
+
+        checkout(gift.getId(), UUID.randomUUID()).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").doesNotExist());
+        assertThat(localStatus(gift)).isEqualTo("AWAITING_PAYMENT");
+        assertThat(gifts.findById(gift.getId()).orElseThrow().getAvailableQuantity()).isZero();
+    }
+
+    @Test
+    void limitsOpenCheckoutsAcrossDifferentGifts() throws Exception {
+        when(mercadoPago.isConfigured()).thenReturn(true);
+        when(mercadoPago.createCheckout(any(), any(), eq(CARD_TOTAL), eq(GiftPaymentMethod.CREDIT_CARD)))
+                .thenAnswer(call -> gatewayOrder());
+        for (int count = 0; count < 3; count++) {
+            checkout(saveGift(true, 1).getId(), UUID.randomUUID()).andExpect(status().isCreated());
+        }
+        Gift extra = saveGift(true, 1);
+        checkout(extra.getId(), UUID.randomUUID()).andExpect(status().isConflict());
+        assertThat(gifts.findById(extra.getId()).orElseThrow().getAvailableQuantity()).isEqualTo(1);
     }
 
     @Test

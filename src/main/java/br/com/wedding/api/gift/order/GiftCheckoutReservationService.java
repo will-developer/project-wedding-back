@@ -20,6 +20,7 @@ import br.com.wedding.api.guest.InviteGroupRepository;
 import br.com.wedding.api.guest.GuestRepository;
 import br.com.wedding.api.guest.access.GuestIdentity;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 class GiftCheckoutReservationService {
 
     private static final Duration RESERVATION_DURATION = Duration.ofHours(1);
+    private static final int MAX_OPEN_CHECKOUTS = 3;
+    private static final PageRequest FIRST_ORDER = PageRequest.ofSize(1);
 
     private final InviteGroupRepository groups;
     private final GuestRepository guests;
@@ -39,7 +42,8 @@ class GiftCheckoutReservationService {
     private final Clock clock;
 
     public void requireInvitation(GuestIdentity identity) {
-        if (!groups.existsByIdAndEventId(identity.getGroupId(), identity.getEventId())) {
+        if (!groups.existsByIdAndEventIdAndCredentialVersionAndInviteCodeIsNotNull(
+                identity.getGroupId(), identity.getEventId(), identity.getCredentialVersion())) {
             throw new BadCredentialsException("Invalid invitation session.");
         }
     }
@@ -47,8 +51,10 @@ class GiftCheckoutReservationService {
     @Transactional(readOnly = true)
     public GiftCheckoutQuotesResponse quotes(GuestIdentity identity, UUID giftId, boolean checkoutConfigured) {
         Gift gift = findActiveGift(giftId, identity.getEventId());
+        boolean resumable = orders.findOpenForGift(identity.getGroupId(), giftId, FIRST_ORDER).stream()
+                .anyMatch(order -> clock.instant().isBefore(order.getExpiresAt()));
         return GiftCheckoutQuotesResponse.builder()
-                .available(gift.getAvailableQuantity() > 0)
+                .available(gift.getAvailableQuantity() > 0 || resumable)
                 .options(checkoutConfigured ? pricing.quotes(gift.getPrice()) : List.of())
                 .build();
     }
@@ -60,6 +66,7 @@ class GiftCheckoutReservationService {
         UUID giftId = request.getGiftId();
         UUID donorGuestId = request.getDonorGuestId();
         groups.lockByIdAndEventId(groupId, eventId)
+                .filter(group -> group.acceptsCredential(identity.getCredentialVersion()))
                 .orElseThrow(() -> new BadCredentialsException("Invalid invitation session."));
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 
@@ -81,6 +88,23 @@ class GiftCheckoutReservationService {
         if (donorGuestId != null) {
             guests.findByIdAndGroupIdAndGroupEventId(donorGuestId, groupId, eventId)
                     .orElseThrow(GuestNotFoundException::new);
+        }
+
+        var existing = orders.findOpenForGift(groupId, giftId, FIRST_ORDER);
+        if (!existing.isEmpty()) {
+            GiftOrder open = existing.getFirst();
+            if (now.isBefore(open.getExpiresAt()) && open.getPaymentMethod() == request.getMethod()
+                    && open.getTotalAmount().compareTo(request.getExpectedTotal()) == 0
+                    && Objects.equals(open.getDonorGuestId(), donorGuestId)) {
+                orders.bindResumedRequest(groupId, requestId, open.getId());
+                return open.getId();
+            }
+            throw new GiftCheckoutConflictException("This group already has an open checkout for this gift.",
+                    "gift_checkout_already_open");
+        }
+        if (orders.countByGroupIdAndStatus(groupId, GiftOrderStatus.AWAITING_PAYMENT) >= MAX_OPEN_CHECKOUTS) {
+            throw new GiftCheckoutConflictException("This group has reached the open checkout limit.",
+                    "gift_checkout_limit");
         }
 
         int reserved = gifts.reserveOne(giftId, eventId);

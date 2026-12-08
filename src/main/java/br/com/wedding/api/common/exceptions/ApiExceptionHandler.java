@@ -74,7 +74,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(GiftCheckoutConflictException.class)
     public ProblemDetail giftCheckoutConflict(GiftCheckoutConflictException exception) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+        if (exception.getCode() != null) {
+            problem.setProperty("code", exception.getCode());
+        }
+        return problem;
     }
 
     @ExceptionHandler(GiftCheckoutUnavailableException.class)
