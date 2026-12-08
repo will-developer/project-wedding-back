@@ -176,7 +176,7 @@ class GuestGiftQueryHttpTests {
 
     private Authentication identity(UUID groupId, UUID eventId) {
         return UsernamePasswordAuthenticationToken.authenticated(
-                new GuestIdentity(groupId, eventId), null, createAuthorityList("ROLE_GUEST"));
+                new GuestIdentity(groupId, eventId, 0), null, createAuthorityList("ROLE_GUEST"));
     }
 
     private Gift saveGift(UUID id, String name, int available, boolean active) {

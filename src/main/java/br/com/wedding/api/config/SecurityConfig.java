@@ -7,6 +7,7 @@ import java.util.List;
 
 import br.com.wedding.api.admin.ActiveAdminSessionFilter;
 import br.com.wedding.api.admin.AdminAccountRepository;
+import br.com.wedding.api.guest.access.ActiveGuestSessionFilter;
 import br.com.wedding.api.guest.access.GuestAccessProperties;
 import br.com.wedding.api.guest.access.GuestAccessService;
 import br.com.wedding.api.guest.access.GuestLoginAttemptService;
@@ -92,7 +93,8 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AdminAccountRepository accounts,
-            SecurityContextRepository contexts, CsrfTokenRepository tokens, GuestLoginFilter guestLoginFilter) throws Exception {
+            SecurityContextRepository contexts, CsrfTokenRepository tokens, GuestLoginFilter guestLoginFilter,
+            GuestAccessService guestAccess) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.csrfTokenRepository(tokens).ignoringRequestMatchers(
@@ -126,6 +128,7 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, exception) ->
                                 response.setStatus(HttpServletResponse.SC_FORBIDDEN)))
                 .addFilterBefore(new ActiveAdminSessionFilter(accounts), AuthorizationFilter.class)
+                .addFilterBefore(new ActiveGuestSessionFilter(guestAccess), AuthorizationFilter.class)
                 .addFilterBefore(guestLoginFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

@@ -86,7 +86,7 @@ class GuestRsvpHttpTests {
         otherGuest = saveGuest(saveGroup(event, "Other family", "D4E5F6"), "Private guest");
 
         guestAuthentication = UsernamePasswordAuthenticationToken.authenticated(
-                new GuestIdentity(family.getId(), event.getId()), null, createAuthorityList("ROLE_GUEST"));
+                new GuestIdentity(family.getId(), event.getId(), 0), null, createAuthorityList("ROLE_GUEST"));
     }
 
     @ParameterizedTest

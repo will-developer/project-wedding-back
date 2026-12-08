@@ -38,6 +38,9 @@ public class InviteGroup {
     @Column(name = "invite_code", unique = true, length = 6)
     private String inviteCode;
 
+    @Column(nullable = false)
+    private long credentialVersion;
+
     @Column(columnDefinition = "text")
     private String notes;
 
@@ -46,6 +49,11 @@ public class InviteGroup {
 
     void assignInviteCode(String code) {
         this.inviteCode = code;
+        this.credentialVersion++;
+    }
+
+    public boolean acceptsCredential(long version) {
+        return inviteCode != null && credentialVersion == version;
     }
 
     void updateDetails(String groupName, String notes) {

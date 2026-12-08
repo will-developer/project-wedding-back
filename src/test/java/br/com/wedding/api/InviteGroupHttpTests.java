@@ -3,6 +3,8 @@ package br.com.wedding.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.core.authority.AuthorityUtils.createAuthorityList;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -20,6 +22,7 @@ import br.com.wedding.api.event.Event;
 import br.com.wedding.api.event.EventRepository;
 import br.com.wedding.api.guest.GuestRepository;
 import br.com.wedding.api.guest.InviteGroupRepository;
+import br.com.wedding.api.guest.access.GuestIdentity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +33,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -208,6 +212,33 @@ class InviteGroupHttpTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.inviteCode").value(matchesPattern("[A-Z0-9]{6}")))
                 .andExpect(jsonPath("$.guests[0].rsvpStatus").value("declined"));
+    }
+
+    @Test
+    @WithMockUser(username = "will", roles = "ADMIN")
+    void revokesPreviousGuestSessionsAndCodeAfterSupplierConversion() throws Exception {
+        mvc.perform(post(ROUTE, eventId).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isCreated());
+        var group = groups.findAllByEventIdOrderByGroupNameAscIdAsc(eventId).getFirst();
+        String formerCode = group.getInviteCode();
+        var regularGuest = guests.findAllByGroupIdOrderByNameAscIdAsc(group.getId()).stream()
+                .filter(member -> !member.isSupplier()).findFirst().orElseThrow();
+        var session = UsernamePasswordAuthenticationToken.authenticated(
+                new GuestIdentity(group.getId(), eventId, group.getCredentialVersion()), null, createAuthorityList("ROLE_GUEST"));
+        mvc.perform(get("/api/guest/invitation").with(authentication(session))).andExpect(status().isOk());
+
+        String supplier = "/api/admin/events/{eventId}/guests/{guestId}/supplier";
+        mvc.perform(put(supplier, eventId, regularGuest.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isSupplier\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.inviteCode").doesNotExist());
+        assertThat(groups.findByInviteCode(formerCode)).isEmpty();
+        assertThat(groups.isRevokedCode(formerCode)).isTrue();
+        mvc.perform(get("/api/guest/invitation").with(authentication(session))).andExpect(status().isUnauthorized());
+
+        mvc.perform(put(supplier, eventId, regularGuest.getId()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"isSupplier\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.inviteCode").isNotEmpty());
+        mvc.perform(get("/api/guest/invitation").with(authentication(session))).andExpect(status().isUnauthorized());
     }
 
     @Test

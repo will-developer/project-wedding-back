@@ -33,6 +33,7 @@ public class GuestService {
     public GuestInvitationResponse invitation(GuestIdentity identity) {
         InviteGroup group = groups.findById(identity.getGroupId())
                 .filter(invite -> invite.getEvent().getId().equals(identity.getEventId()))
+                .filter(invite -> invite.acceptsCredential(identity.getCredentialVersion()))
                 .orElseThrow(() -> new BadCredentialsException("Invalid invitation session."));
         Event event = group.getEvent();
 
@@ -55,6 +56,9 @@ public class GuestService {
 
     @Transactional
     public GuestResponse respond(@NotNull GuestIdentity identity, @NotNull UUID guestId, boolean attending) {
+        groups.lockByIdAndEventId(identity.getGroupId(), identity.getEventId())
+                .filter(group -> group.acceptsCredential(identity.getCredentialVersion()))
+                .orElseThrow(GuestNotFoundException::new);
         Guest guest = guests.findByIdAndGroupIdAndGroupEventId(guestId, identity.getGroupId(), identity.getEventId())
                 .orElseThrow(GuestNotFoundException::new);
         Instant now = clock.instant();

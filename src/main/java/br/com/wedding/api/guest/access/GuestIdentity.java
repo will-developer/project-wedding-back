@@ -16,6 +16,7 @@ public class GuestIdentity implements Principal, Serializable {
     private final UUID groupId;
 
     private final UUID eventId;
+    private final long credentialVersion;
 
     @Override
     public String getName() {

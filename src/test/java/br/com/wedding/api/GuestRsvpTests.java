@@ -80,7 +80,7 @@ class GuestRsvpTests {
         InviteGroup otherFamily = saveGroup(event, "Other family", "D4E5F6");
         guest = saveGuest(family, "First guest");
         otherGuest = saveGuest(otherFamily, "Other guest");
-        identity = new GuestIdentity(family.getId(), event.getId());
+        identity = new GuestIdentity(family.getId(), event.getId(), 0);
     }
 
     @ParameterizedTest
@@ -132,7 +132,7 @@ class GuestRsvpTests {
 
     @Test
     void rejectsIdentityFromAnotherEvent() {
-        GuestIdentity wrongEvent = new GuestIdentity(identity.getGroupId(), UUID.randomUUID());
+        GuestIdentity wrongEvent = new GuestIdentity(identity.getGroupId(), UUID.randomUUID(), 0);
 
         assertThatThrownBy(() -> service.respond(wrongEvent, guest.getId(), true))
                 .isInstanceOf(GuestNotFoundException.class);

@@ -106,7 +106,7 @@ class AdminGuestRsvpHttpTests {
         Guest saved = guests.findById(guest.getId()).orElseThrow();
         assertThat(saved.isSupplier()).isTrue();
         var guestSession = UsernamePasswordAuthenticationToken.authenticated(
-                new GuestIdentity(saved.getGroup().getId(), eventId), null, createAuthorityList("ROLE_GUEST"));
+                new GuestIdentity(saved.getGroup().getId(), eventId, 0), null, createAuthorityList("ROLE_GUEST"));
         mvc.perform(get("/api/guest/invitation").with(authentication(guestSession)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.guests[1].isSupplier").doesNotExist());
@@ -154,7 +154,7 @@ class AdminGuestRsvpHttpTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].guests[1].rsvpStatus").value(expected));
         var guestSession = UsernamePasswordAuthenticationToken.authenticated(
-                new GuestIdentity(saved.getGroup().getId(), eventId), null, createAuthorityList("ROLE_GUEST"));
+                new GuestIdentity(saved.getGroup().getId(), eventId, 0), null, createAuthorityList("ROLE_GUEST"));
         mvc.perform(get("/api/guest/invitation").with(authentication(guestSession)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.guests[1].rsvpStatus").value(expected))

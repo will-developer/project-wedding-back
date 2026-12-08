@@ -31,7 +31,12 @@ public class GuestAccessService {
 
         InviteGroup group = groups.findByInviteCode(code)
                 .orElseThrow(() -> new BadCredentialsException("Invalid invitation code."));
-        GuestIdentity identity = new GuestIdentity(group.getId(), group.getEvent().getId());
+        GuestIdentity identity = new GuestIdentity(group.getId(), group.getEvent().getId(), group.getCredentialVersion());
         return UsernamePasswordAuthenticationToken.authenticated(identity, null, createAuthorityList("ROLE_GUEST"));
+    }
+
+    public boolean accepts(GuestIdentity identity) {
+        return groups.existsByIdAndEventIdAndCredentialVersionAndInviteCodeIsNotNull(
+                identity.getGroupId(), identity.getEventId(), identity.getCredentialVersion());
     }
 }

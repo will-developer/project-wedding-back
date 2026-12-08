@@ -109,7 +109,7 @@ class GuestGiftCheckoutHttpTests {
         InviteGroup group = groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
                 .groupName("Family").inviteCode("A1B2C3").createdAt(Instant.now()).build());
         guest = UsernamePasswordAuthenticationToken.authenticated(
-                new GuestIdentity(group.getId(), event.getId()), null, createAuthorityList("ROLE_GUEST"));
+                new GuestIdentity(group.getId(), event.getId(), 0), null, createAuthorityList("ROLE_GUEST"));
     }
 
     @Test
@@ -398,7 +398,7 @@ class GuestGiftCheckoutHttpTests {
         InviteGroup otherGroup = groups.saveAndFlush(InviteGroup.builder().id(UUID.randomUUID()).event(event)
                 .groupName("Other family").inviteCode("A1B2D4").createdAt(Instant.now()).build());
         Authentication otherGuest = UsernamePasswordAuthenticationToken.authenticated(
-                new GuestIdentity(otherGroup.getId(), event.getId()), null, createAuthorityList("ROLE_GUEST"));
+                new GuestIdentity(otherGroup.getId(), event.getId(), 0), null, createAuthorityList("ROLE_GUEST"));
         CountDownLatch providerStarted = new CountDownLatch(1);
         CountDownLatch finishProvider = new CountDownLatch(1);
         when(mercadoPago.isConfigured()).thenReturn(true);
