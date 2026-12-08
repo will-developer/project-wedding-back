@@ -8,16 +8,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftCheckoutConflictException;
+import br.com.wedding.api.common.exceptions.ApplicationExceptions.GiftNotFoundException;
 import br.com.wedding.api.common.exceptions.ApplicationExceptions.GuestNotFoundException;
 import br.com.wedding.api.gift.Gift;
 import br.com.wedding.api.gift.GiftRepository;
 import br.com.wedding.api.gift.order.dto.CreateGiftCheckoutRequest;
 import br.com.wedding.api.gift.order.dto.GiftCheckoutQuote;
 import br.com.wedding.api.gift.order.dto.GiftCheckoutQuotesResponse;
-import br.com.wedding.api.guest.InviteGroupRepository;
 import br.com.wedding.api.guest.GuestRepository;
+import br.com.wedding.api.guest.InviteGroupRepository;
 import br.com.wedding.api.guest.access.GuestIdentity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -69,53 +69,71 @@ class GiftCheckoutReservationService {
     @Transactional
     public UUID reserve(GuestIdentity identity, UUID requestId, CreateGiftCheckoutRequest request) {
         UUID groupId = identity.getGroupId();
-        UUID eventId = identity.getEventId();
-        UUID giftId = request.getGiftId();
-        UUID donorGuestId = request.getDonorGuestId();
-        groups.lockByIdAndEventId(groupId, eventId)
-                .filter(group -> group.acceptsCredential(identity.getCredentialVersion()))
-                .orElseThrow(() -> new BadCredentialsException("Invalid invitation session."));
+        lockInvitation(identity);
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 
-        GiftOrder order = orders.findByGroupIdAndRequestId(groupId, requestId).orElse(null);
-        if (order != null) {
-            GiftOrderItem item = order.getItems().getFirst();
-            if (!item.getGiftId().equals(giftId) || order.getPaymentMethod() != request.getMethod()
-                    || order.getTotalAmount().compareTo(request.getExpectedTotal()) != 0
-                    || !Objects.equals(order.getDonorGuestId(), donorGuestId)) {
-                throw new GiftCheckoutConflictException("This checkout request already belongs to a different quote.");
-            }
-            if (!now.isBefore(order.getExpiresAt())) {
-                throw new GiftCheckoutConflictException("This checkout request has expired.");
-            }
-
-            return order.getId();
+        GiftOrder boundOrder = orders.findByGroupIdAndRequestId(groupId, requestId).orElse(null);
+        if (boundOrder != null) {
+            return reuseBoundOrder(boundOrder, request, now);
         }
 
+        validateDonor(identity, request.getDonorGuestId());
+        List<GiftOrder> openOrders = orders.findOpenForGift(groupId, request.getGiftId(), FIRST_ORDER);
+        if (!openOrders.isEmpty()) {
+            return resumeOpenOrder(openOrders.getFirst(), requestId, request, now);
+        }
+
+        return createReservation(identity, requestId, request, now);
+    }
+
+    private void lockInvitation(GuestIdentity identity) {
+        groups.lockByIdAndEventId(identity.getGroupId(), identity.getEventId())
+                .filter(group -> group.acceptsCredential(identity.getCredentialVersion()))
+                .orElseThrow(() -> new BadCredentialsException("Invalid invitation session."));
+    }
+
+    private UUID reuseBoundOrder(GiftOrder order, CreateGiftCheckoutRequest request, Instant now) {
+        if (!order.getItems().getFirst().getGiftId().equals(request.getGiftId()) || !matchesQuote(order, request)) {
+            throw new GiftCheckoutConflictException("This checkout request already belongs to a different quote.");
+        }
+        if (!now.isBefore(order.getExpiresAt())) {
+            throw new GiftCheckoutConflictException("This checkout request has expired.");
+        }
+        return order.getId();
+    }
+
+    private void validateDonor(GuestIdentity identity, UUID donorGuestId) {
         if (donorGuestId != null) {
-            guests.findByIdAndGroupIdAndGroupEventId(donorGuestId, groupId, eventId)
+            guests.findByIdAndGroupIdAndGroupEventId(donorGuestId, identity.getGroupId(), identity.getEventId())
                     .orElseThrow(GuestNotFoundException::new);
         }
+    }
 
-        var existing = orders.findOpenForGift(groupId, giftId, FIRST_ORDER);
-        if (!existing.isEmpty()) {
-            GiftOrder open = existing.getFirst();
-            if (now.isBefore(open.getExpiresAt()) && open.getPaymentMethod() == request.getMethod()
-                    && open.getTotalAmount().compareTo(request.getExpectedTotal()) == 0
-                    && Objects.equals(open.getDonorGuestId(), donorGuestId)) {
-                orders.bindResumedRequest(groupId, requestId, open.getId());
-                return open.getId();
-            }
+    private UUID resumeOpenOrder(GiftOrder order, UUID requestId, CreateGiftCheckoutRequest request, Instant now) {
+        if (!now.isBefore(order.getExpiresAt()) || !matchesQuote(order, request)) {
             throw new GiftCheckoutConflictException("This group already has an open checkout for this gift.",
                     "gift_checkout_already_open");
         }
+        orders.bindResumedRequest(order.getGroupId(), requestId, order.getId());
+        return order.getId();
+    }
+
+    private boolean matchesQuote(GiftOrder order, CreateGiftCheckoutRequest request) {
+        return order.getPaymentMethod() == request.getMethod()
+                && order.getTotalAmount().compareTo(request.getExpectedTotal()) == 0
+                && Objects.equals(order.getDonorGuestId(), request.getDonorGuestId());
+    }
+
+    private UUID createReservation(GuestIdentity identity, UUID requestId, CreateGiftCheckoutRequest request, Instant now) {
+        UUID groupId = identity.getGroupId();
         if (orders.countByGroupIdAndStatus(groupId, GiftOrderStatus.AWAITING_PAYMENT) >= MAX_OPEN_CHECKOUTS) {
             throw new GiftCheckoutConflictException("This group has reached the open checkout limit.",
                     "gift_checkout_limit");
         }
 
-        int reserved = gifts.reserveOne(giftId, eventId);
-        Gift gift = findActiveGift(giftId, eventId);
+        UUID giftId = request.getGiftId();
+        int reserved = gifts.reserveOne(giftId, identity.getEventId());
+        Gift gift = findActiveGift(giftId, identity.getEventId());
         if (reserved == 0) {
             throw new GiftCheckoutConflictException("This gift is no longer available.");
         }
@@ -124,8 +142,8 @@ class GiftCheckoutReservationService {
         if (quote.getTotalAmount().compareTo(request.getExpectedTotal()) != 0) {
             throw new GiftCheckoutConflictException("The checkout price changed. Request a new quote.");
         }
-        GiftOrder newOrder = orders.save(new GiftOrder(groupId, donorGuestId, requestId, giftId, gift.getName(), quote,
-                now, now.plus(RESERVATION_DURATION)));
+        GiftOrder newOrder = orders.save(new GiftOrder(groupId, request.getDonorGuestId(), requestId, giftId,
+                gift.getName(), quote, now, now.plus(RESERVATION_DURATION)));
         payments.save(new Payment(newOrder, now));
         return newOrder.getId();
     }
